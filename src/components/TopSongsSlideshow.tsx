@@ -55,6 +55,8 @@ export const TopSongsSlideshow: React.FC = () => {
     setActiveIndex((prev) => (prev + 1) % slideCount);
   };
 
+  const activeSlide = slides[safeIndex];
+
   return (
     <section
       aria-roledescription="carousel"
@@ -64,7 +66,7 @@ export const TopSongsSlideshow: React.FC = () => {
       className="bg-[#161513] text-[#FAF8F4] border border-[#161513] overflow-hidden"
     >
       {/* Full-Width 16:9 Image Banner Slideshow */}
-      <div className="relative w-full h-[380px] sm:h-[440px] lg:h-[500px] overflow-hidden">
+      <div className="relative w-full aspect-[16/9] sm:aspect-[16/8] lg:h-[520px] overflow-hidden">
         <div
           className="flex h-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
           style={{ transform: `translateX(-${safeIndex * 100}%)` }}
@@ -95,29 +97,23 @@ export const TopSongsSlideshow: React.FC = () => {
                   className="w-full h-full object-cover object-center"
                 />
 
-                {/* High-Contrast Scrim for Writeup Tag Legibility */}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0E0D0B] via-[#0E0D0B]/60 to-[#0E0D0B]/20" />
-                <div className="absolute inset-0 bg-gradient-to-r from-[#0E0D0B]/90 via-[#0E0D0B]/45 to-transparent" />
+                {/* Subtle Bottom-Edge Vignette Only (Keeps Image Unobstructed) */}
+                <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/60 to-transparent pointer-events-none" />
 
-                {/* Overlaid Writeup Tag Box */}
-                <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8 lg:p-10">
-                  <div className="max-w-2xl bg-[#161513]/85 border border-white/15 border-t-2 border-t-[#8B1E2D] p-4 sm:p-6">
-                    {/* Writeup Kicker Tag */}
-                    <div className="flex flex-wrap items-center gap-2 text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.16em]">
-                      <span className="bg-[#8B1E2D] text-white px-2.5 py-0.5 font-semibold">
+                {/* Compact Corner Writeup Tag */}
+                <div className="absolute bottom-3 left-3 sm:bottom-5 sm:left-5 max-w-[85%] sm:max-w-md">
+                  <div className="inline-block bg-[#161513]/90 border border-white/20 border-t-2 border-t-[#8B1E2D] px-3 py-2 sm:px-4 sm:py-2.5">
+                    <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.14em]">
+                      <span className="text-[#D7B36A] font-semibold">
                         Top {String(idx + 1).padStart(2, '0')} · New Song
                       </span>
-                      <span className="text-[#D7B36A]">
-                        {slide.releaseType} · {slide.country}
-                      </span>
-                      <span className="text-white/50">·</span>
-                      <span className="text-white/75">
-                        {formatEditorialDate(slide.releaseDate)}
-                      </span>
+                      <span className="text-white/40">·</span>
+                      <span className="text-white/75">{slide.country}</span>
                     </div>
-
-                    {/* Artist Name + Song Title */}
-                    <p className="mt-2.5 text-xs sm:text-sm font-mono uppercase tracking-[0.16em] text-[#D7B36A] font-semibold">
+                    <h2 className="mt-0.5 font-editorial text-base sm:text-xl font-bold leading-snug text-[#FAF8F4] line-clamp-1">
+                      {slide.title}
+                    </h2>
+                    <p className="text-[11px] sm:text-xs font-medium text-[#D7B36A] truncate">
                       {slide.artistSlug ? (
                         <Link
                           to={`/artists/${slide.artistSlug}`}
@@ -129,62 +125,6 @@ export const TopSongsSlideshow: React.FC = () => {
                         slide.artistName
                       )}
                     </p>
-
-                    <h2 className="mt-1 font-editorial text-2xl sm:text-3xl lg:text-4xl font-bold leading-[1.12] text-[#FAF8F4] headline-balance">
-                      {slide.title}
-                    </h2>
-
-                    <p className="mt-2 text-xs sm:text-sm text-white/85 leading-relaxed line-clamp-2">
-                      {slide.summary}
-                    </p>
-
-                    {/* Direct Streaming Actions */}
-                    <div className="mt-4 flex flex-wrap items-center gap-2">
-                      {slide.streamingLinks.boomplay && (
-                        <a
-                          href={slide.streamingLinks.boomplay}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 bg-white text-[#161513] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] hover:bg-[#D7B36A] transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <span>Boomplay</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
-                      {slide.streamingLinks.spotify && (
-                        <a
-                          href={slide.streamingLinks.spotify}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 border border-white/35 bg-white/5 text-white px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <span>Spotify</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
-                      {slide.streamingLinks.appleMusic && (
-                        <a
-                          href={slide.streamingLinks.appleMusic}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 border border-white/35 bg-white/5 text-white px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <span>Apple Music</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
-                      {slide.streamingLinks.youtube && (
-                        <a
-                          href={slide.streamingLinks.youtube}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 border border-white/35 bg-white/5 text-white px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <span>YouTube</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
-                    </div>
                   </div>
                 </div>
               </div>
@@ -192,32 +132,32 @@ export const TopSongsSlideshow: React.FC = () => {
           })}
         </div>
 
-        {/* Top Overlay Controls */}
-        <div className="absolute top-0 inset-x-0 p-4 sm:p-6 flex items-center justify-between gap-4 pointer-events-none">
-          <div className="bg-[#161513]/90 border border-white/20 px-3.5 py-2 pointer-events-auto flex items-center gap-2.5">
-            <span className="text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.16em] text-[#D7B36A] font-semibold whitespace-nowrap">
-              Top 5 Newly Published Songs
+        {/* Compact Top Overlay Controls */}
+        <div className="absolute top-0 inset-x-0 p-3 sm:p-4 flex items-center justify-between gap-3 pointer-events-none">
+          <div className="bg-[#161513]/85 border border-white/20 px-2.5 py-1.5 pointer-events-auto flex items-center gap-2">
+            <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#D7B36A] font-semibold whitespace-nowrap">
+              Top 5 Songs
             </span>
             <span className="text-white/30">|</span>
-            <span className="font-mono text-xs text-white tabular-nums whitespace-nowrap">
+            <span className="font-mono text-[11px] text-white tabular-nums whitespace-nowrap">
               {String(safeIndex + 1).padStart(2, '0')} / {String(slideCount).padStart(2, '0')}
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 pointer-events-auto">
+          <div className="flex items-center gap-1 pointer-events-auto">
             <button
               type="button"
               onClick={() => setIsPaused((p) => !p)}
               aria-label={isPaused ? 'Resume slideshow auto-advance' : 'Pause slideshow auto-advance'}
-              className="w-10 h-10 inline-flex items-center justify-center bg-[#161513]/90 border border-white/25 text-white/85 hover:text-white hover:border-[#D7B36A] transition-colors"
+              className="w-8 h-8 inline-flex items-center justify-center bg-[#161513]/85 border border-white/25 text-white/85 hover:text-white hover:border-[#D7B36A] transition-colors"
             >
-              {isPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+              {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
             </button>
             <button
               type="button"
               onClick={goPrev}
               aria-label="Previous song slide"
-              className="w-10 h-10 inline-flex items-center justify-center bg-[#161513]/90 border border-white/25 text-white hover:bg-[#8B1E2D] hover:border-[#8B1E2D] transition-colors"
+              className="w-8 h-8 inline-flex items-center justify-center bg-[#161513]/85 border border-white/25 text-white hover:bg-[#8B1E2D] hover:border-[#8B1E2D] transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -225,13 +165,73 @@ export const TopSongsSlideshow: React.FC = () => {
               type="button"
               onClick={goNext}
               aria-label="Next song slide"
-              className="w-10 h-10 inline-flex items-center justify-center bg-[#161513]/90 border border-white/25 text-white hover:bg-[#8B1E2D] hover:border-[#8B1E2D] transition-colors"
+              className="w-8 h-8 inline-flex items-center justify-center bg-[#161513]/85 border border-white/25 text-white hover:bg-[#8B1E2D] hover:border-[#8B1E2D] transition-colors"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         </div>
       </div>
+
+      {/* Slim Caption & Streaming Bar Below Image */}
+      {activeSlide && (
+        <div className="bg-[#161513] border-t border-white/15 px-4 sm:px-5 py-2.5 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
+          <div className="flex items-center gap-2 min-w-0 text-xs text-white/80">
+            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/55 shrink-0">
+              {activeSlide.releaseType} · {formatEditorialDate(activeSlide.releaseDate)}
+            </span>
+            <span className="text-white/30 shrink-0">—</span>
+            <p className="truncate">{activeSlide.summary}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {activeSlide.streamingLinks.boomplay && (
+              <a
+                href={activeSlide.streamingLinks.boomplay}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 bg-white text-[#161513] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:bg-[#D7B36A] transition-colors whitespace-nowrap"
+              >
+                <span>Boomplay</span>
+                <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            )}
+            {activeSlide.streamingLinks.spotify && (
+              <a
+                href={activeSlide.streamingLinks.spotify}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 border border-white/30 text-white px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap"
+              >
+                <span>Spotify</span>
+                <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            )}
+            {activeSlide.streamingLinks.appleMusic && (
+              <a
+                href={activeSlide.streamingLinks.appleMusic}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 border border-white/30 text-white px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap"
+              >
+                <span>Apple Music</span>
+                <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            )}
+            {activeSlide.streamingLinks.youtube && (
+              <a
+                href={activeSlide.streamingLinks.youtube}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 border border-white/30 text-white px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap"
+              >
+                <span>YouTube</span>
+                <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 5-Slide Selector Strip */}
       <div
