@@ -149,6 +149,8 @@ export const AdminReleasesTab: React.FC = () => {
   const [summary, setSummary] = useState('');
   const [spotify, setSpotify] = useState('https://open.spotify.com');
   const [youtube, setYoutube] = useState('https://youtube.com');
+  const [boomplay, setBoomplay] = useState('https://www.boomplay.com');
+  const [featured, setFeatured] = useState(true);
 
   const loadForEdit = (r: MusicRelease) => {
     setEditing(r);
@@ -163,6 +165,8 @@ export const AdminReleasesTab: React.FC = () => {
     setSummary(r.summary);
     setSpotify(r.streamingLinks.spotify || '');
     setYoutube(r.streamingLinks.youtube || '');
+    setBoomplay(r.streamingLinks.boomplay || '');
+    setFeatured(r.featured);
   };
 
   const resetForm = () => {
@@ -171,6 +175,7 @@ export const AdminReleasesTab: React.FC = () => {
     setArtistName('');
     setLabel('');
     setSummary('');
+    setFeatured(true);
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -189,11 +194,14 @@ export const AdminReleasesTab: React.FC = () => {
       country: country.trim() || 'Nigeria',
       label: label.trim() || 'Independent',
       summary: summary.trim() || `${releaseType} by ${artistName.trim()}.`,
+      reviewVerdict: editing?.reviewVerdict,
       streamingLinks: {
+        ...editing?.streamingLinks,
         spotify: spotify.trim() || undefined,
         youtube: youtube.trim() || undefined,
+        boomplay: boomplay.trim() || undefined,
       },
-      featured: true,
+      featured,
     });
     resetForm();
   };
@@ -277,7 +285,14 @@ export const AdminReleasesTab: React.FC = () => {
           placeholder="Editorial release summary..."
           className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
         />
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input
+            type="url"
+            value={boomplay}
+            onChange={(e) => setBoomplay(e.target.value)}
+            placeholder="Boomplay Link"
+            className="border border-[#E4E0D8] px-3 py-2 text-xs font-mono"
+          />
           <input
             type="url"
             value={spotify}
@@ -293,6 +308,15 @@ export const AdminReleasesTab: React.FC = () => {
             className="border border-[#E4E0D8] px-3 py-2 text-xs font-mono"
           />
         </div>
+        <label className="inline-flex items-center gap-2 text-sm pt-1">
+          <input
+            type="checkbox"
+            checked={featured}
+            onChange={(e) => setFeatured(e.target.checked)}
+            className="accent-[#8B1E2D]"
+          />
+          <span>Feature in Top 5 Newly Published Slideshow</span>
+        </label>
         <div className="flex gap-2 pt-2">
           <button
             type="submit"
@@ -318,6 +342,7 @@ export const AdminReleasesTab: React.FC = () => {
             <div>
               <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8B1E2D] font-semibold">
                 {rel.releaseType} · {formatEditorialDate(rel.releaseDate)} · {rel.country}
+                {rel.featured ? ' · Slideshow Eligible' : ''}
               </p>
               <p className="font-editorial text-lg font-bold text-[#161513]">{rel.title}</p>
               <p className="text-xs text-[#5C5852]">
@@ -325,6 +350,13 @@ export const AdminReleasesTab: React.FC = () => {
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => upsertRelease({ ...rel, featured: !rel.featured })}
+                className="px-2.5 py-1 border border-[#E4E0D8] text-[10px] font-mono uppercase hover:border-[#161513]"
+              >
+                {rel.featured ? 'Unfeature' : 'Slideshow'}
+              </button>
               <button
                 type="button"
                 onClick={() => loadForEdit(rel)}

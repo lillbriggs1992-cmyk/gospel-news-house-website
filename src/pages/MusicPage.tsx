@@ -6,6 +6,7 @@ import { formatEditorialDate } from '../services/contentRepository';
 import { ReleaseType } from '../types';
 import { EditorialImage } from '../components/EditorialImage';
 import { NewsletterBand } from '../components/NewsletterBand';
+import { TopSongsSlideshow } from '../components/TopSongsSlideshow';
 
 const FILTER_TYPES: ('All' | ReleaseType)[] = [
   'All',
@@ -58,6 +59,11 @@ export const MusicPage: React.FC = () => {
             ))}
           </div>
         </header>
+
+        {/* Top 5 Newly Published Songs Slideshow */}
+        <div className="mt-8">
+          <TopSongsSlideshow />
+        </div>
 
         <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
           {filtered.map((rel) => (

@@ -567,6 +567,7 @@ export const DEMO_PUBLICATION_DATA: PublicationSnapshot = {
         spotify: 'https://open.spotify.com',
         appleMusic: 'https://music.apple.com',
         youtube: 'https://youtube.com',
+        boomplay: 'https://www.boomplay.com',
       },
       featured: true,
     },
@@ -587,8 +588,9 @@ export const DEMO_PUBLICATION_DATA: PublicationSnapshot = {
       streamingLinks: {
         youtube: 'https://youtube.com',
         spotify: 'https://open.spotify.com',
+        boomplay: 'https://www.boomplay.com',
       },
-      featured: false,
+      featured: true,
     },
     {
       id: 'rel-5',
@@ -608,8 +610,9 @@ export const DEMO_PUBLICATION_DATA: PublicationSnapshot = {
         spotify: 'https://open.spotify.com',
         appleMusic: 'https://music.apple.com',
         youtube: 'https://youtube.com',
+        boomplay: 'https://www.boomplay.com',
       },
-      featured: false,
+      featured: true,
     },
     {
       id: 'rel-6',
