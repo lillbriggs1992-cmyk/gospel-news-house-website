@@ -1,0 +1,594 @@
+import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  FileText,
+  Layers,
+  Megaphone,
+  Music,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+  Users,
+  Calendar,
+  Video,
+  Inbox,
+} from 'lucide-react';
+import { usePublication } from '../context/PublicationContext';
+import { formatEditorialDate, slugify } from '../services/contentRepository';
+import { Article, ArticleStatus } from '../types';
+import { AdminArticleForm } from '../components/admin/AdminArticleForm';
+import {
+  AdminAdsTab,
+  AdminArtistsTab,
+  AdminCategoriesTab,
+  AdminEventsTab,
+  AdminReleasesTab,
+  AdminVideosAndChartsTab,
+} from '../components/admin/AdminCatalogTabs';
+
+type AdminTab =
+  | 'overview'
+  | 'articles'
+  | 'categories'
+  | 'releases'
+  | 'artists'
+  | 'events'
+  | 'videos'
+  | 'ads'
+  | 'submissions';
+
+export const AdminPage: React.FC = () => {
+  const {
+    data,
+    upsertArticle,
+    deleteArticle,
+    updateSubmissionStatus,
+    deleteSubmission,
+    removeSubscriber,
+    updateSettings,
+    resetDemoData,
+  } = usePublication();
+
+  const [tab, setTab] = useState<AdminTab>('overview');
+  const [composingArticle, setComposingArticle] = useState(false);
+  const [editingArticle, setEditingArticle] = useState<Article | undefined>(undefined);
+  const [statusFilter, setStatusFilter] = useState<'all' | ArticleStatus>('all');
+  const [settingsSaved, setSettingsSaved] = useState(false);
+
+  const [tagline, setTagline] = useState(data.settings.tagline);
+  const [editorialEmail, setEditorialEmail] = useState(data.settings.editorialEmail);
+  const [advertisingEmail, setAdvertisingEmail] = useState(data.settings.advertisingEmail);
+
+  const filteredArticles = useMemo(() => {
+    const base =
+      statusFilter === 'all'
+        ? data.articles
+        : data.articles.filter((a) => a.status === statusFilter);
+    return [...base].sort(
+      (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
+    );
+  }, [data.articles, statusFilter]);
+
+  const handleConvertSubmissionToDraft = (subId: string) => {
+    const sub = data.submissions.find((s) => s.id === subId);
+    if (!sub) return;
+    const cat =
+      sub.submissionType === 'Music Release'
+        ? data.categories.find((c) => c.slug === 'gospel-music') || data.categories[0]
+        : sub.submissionType === 'Event Announcement'
+          ? data.categories.find((c) => c.slug === 'events-reviews') || data.categories[0]
+          : sub.submissionType === 'Interview Request'
+            ? data.categories.find((c) => c.slug === 'interviews') || data.categories[0]
+            : data.categories[0];
+
+    const created = upsertArticle({
+      slug: slugify(sub.title),
+      title: sub.title,
+      subtitle: `${sub.submissionType} submitted by ${sub.contactName} (${sub.organizationOrLabel})`,
+      excerpt: sub.details.slice(0, 180),
+      categorySlug: cat.slug,
+      categoryName: cat.name,
+      authorName: 'GNH Editorial Desk',
+      authorRole: 'Submissions Review',
+      authorBio: 'Prepared from an external submission received through the GNH Story Desk.',
+      publishedAt: new Date().toISOString(),
+      readTimeMinutes: 4,
+      featuredImage: '/src/assets/images/hero_gospel_worship_1796586508979.jpg',
+      featuredImageCaption: `${sub.organizationOrLabel} — ${sub.country}`,
+      tags: [sub.country, sub.submissionType],
+      blocks: [
+        { type: 'paragraph', text: sub.details },
+        ...(sub.mediaUrl
+          ? [{ type: 'paragraph' as const, text: `Media reference: [Open Link](${sub.mediaUrl})` }]
+          : []),
+      ],
+      status: 'draft',
+      isBreaking: false,
+      isFeaturedLead: false,
+      isFeaturedSecondary: false,
+      isTopStory: false,
+      sampleReadScore: 50,
+    });
+    updateSubmissionStatus(sub.id, 'Under Consideration');
+    setTab('articles');
+    setEditingArticle(created);
+    setComposingArticle(true);
+  };
+
+  const handleSaveSettings = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateSettings({
+      ...data.settings,
+      tagline: tagline.trim() || data.settings.tagline,
+      editorialEmail: editorialEmail.trim() || data.settings.editorialEmail,
+      advertisingEmail: advertisingEmail.trim() || data.settings.advertisingEmail,
+    });
+    setSettingsSaved(true);
+    window.setTimeout(() => setSettingsSaved(false), 2500);
+  };
+
+  const navButtons: { key: AdminTab; label: string; icon: React.ReactNode }[] = [
+    { key: 'overview', label: 'Overview', icon: <Layers className="w-4 h-4" /> },
+    { key: 'articles', label: `Articles (${data.articles.length})`, icon: <FileText className="w-4 h-4" /> },
+    { key: 'categories', label: 'Categories', icon: <Layers className="w-4 h-4" /> },
+    { key: 'releases', label: `Music (${data.releases.length})`, icon: <Music className="w-4 h-4" /> },
+    { key: 'artists', label: `Artists (${data.artists.length})`, icon: <Users className="w-4 h-4" /> },
+    { key: 'events', label: `Events (${data.events.length})`, icon: <Calendar className="w-4 h-4" /> },
+    { key: 'videos', label: 'Videos & Charts', icon: <Video className="w-4 h-4" /> },
+    { key: 'ads', label: 'Ads & Enquiries', icon: <Megaphone className="w-4 h-4" /> },
+    { key: 'submissions', label: 'Inbox & Subscribers', icon: <Inbox className="w-4 h-4" /> },
+  ];
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      {/* Admin Masthead */}
+      <header className="pb-6 border-b-2 border-[#161513] flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#8B1E2D]">
+            Gospel News House · Editorial Administration
+          </p>
+          <h1 className="mt-1.5 font-editorial text-3xl sm:text-4xl font-bold text-[#161513]">
+            Publication Desk &amp; Content Manager
+          </h1>
+          <p className="mt-2 text-xs text-[#5C5852] max-w-2xl">
+            Frontend demonstration workspace: edits save to your local browser via{' '}
+            <code className="font-mono text-[#161513]">contentRepository</code> so you can preview
+            live updates immediately before connecting Supabase authentication and tables.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Link
+            to="/"
+            className="border border-[#E4E0D8] bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] hover:border-[#161513]"
+          >
+            View Live Site
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              resetDemoData();
+              setComposingArticle(false);
+              setEditingArticle(undefined);
+            }}
+            className="inline-flex items-center gap-1.5 border border-[#E4E0D8] bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#5C5852] hover:text-[#8B1E2D]"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Demo Data</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('articles');
+              setEditingArticle(undefined);
+              setComposingArticle(true);
+            }}
+            className="inline-flex items-center gap-1.5 bg-[#8B1E2D] text-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] hover:bg-[#6E1522]"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Article</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Admin Navigation Tabs */}
+      <nav
+        aria-label="Admin sections"
+        className="mt-6 flex flex-wrap gap-1.5 pb-4 border-b border-[#E4E0D8]"
+      >
+        {navButtons.map((btn) => (
+          <button
+            key={btn.key}
+            type="button"
+            onClick={() => {
+              setTab(btn.key);
+              setComposingArticle(false);
+            }}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] border transition-colors ${
+              tab === btn.key
+                ? 'bg-[#161513] text-white border-[#161513]'
+                : 'bg-white text-[#161513] border-[#E4E0D8] hover:border-[#161513]'
+            }`}
+          >
+            {btn.icon}
+            <span>{btn.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {/* Tab Content */}
+      <div className="mt-8">
+        {/* OVERVIEW */}
+        {tab === 'overview' && (
+          <div className="space-y-8">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              {[
+                {
+                  label: 'Published Articles',
+                  value: data.articles.filter((a) => a.status === 'published').length,
+                  note: `${data.articles.filter((a) => a.status !== 'published').length} draft/scheduled`,
+                },
+                {
+                  label: 'Breaking Stories',
+                  value: data.articles.filter((a) => a.isBreaking && a.status === 'published').length,
+                  note: 'Active on ticker',
+                },
+                {
+                  label: 'Music & Artists',
+                  value: data.releases.length + data.artists.length,
+                  note: `${data.releases.length} releases · ${data.artists.length} profiles`,
+                },
+                {
+                  label: 'Inbox & Subscribers',
+                  value: data.submissions.length + data.subscribers.length,
+                  note: `${data.submissions.length} submissions · ${data.subscribers.length} subscribers`,
+                },
+              ].map((stat) => (
+                <div key={stat.label} className="bg-white border border-[#E4E0D8] p-5">
+                  <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#5C5852]">
+                    {stat.label}
+                  </p>
+                  <p className="mt-2 font-editorial text-4xl font-bold text-[#161513] tabular-nums">
+                    {stat.value}
+                  </p>
+                  <p className="mt-1 text-xs text-[#8B1E2D]">{stat.note}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-7 bg-white border border-[#E4E0D8] p-6">
+                <h2 className="font-editorial text-2xl font-bold text-[#161513] pb-3 border-b border-[#E4E0D8]">
+                  Recent Editorial Queue
+                </h2>
+                <div className="divide-y divide-[#E4E0D8]">
+                  {data.articles.slice(0, 5).map((art) => (
+                    <div key={art.id} className="py-3.5 flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8B1E2D]">
+                          {art.status} · {art.categoryName}
+                        </p>
+                        <p className="font-editorial text-base font-bold text-[#161513] truncate">
+                          {art.title}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTab('articles');
+                          setEditingArticle(art);
+                          setComposingArticle(true);
+                        }}
+                        className="shrink-0 border border-[#E4E0D8] px-3 py-1.5 text-xs font-mono uppercase hover:border-[#161513]"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Publication Settings */}
+              <form
+                onSubmit={handleSaveSettings}
+                className="lg:col-span-5 bg-white border border-[#E4E0D8] p-6 space-y-4"
+              >
+                <h2 className="font-editorial text-2xl font-bold text-[#161513] pb-3 border-b border-[#E4E0D8]">
+                  Publication Masthead Settings
+                </h2>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
+                    Top Bar Tagline
+                  </label>
+                  <input
+                    type="text"
+                    value={tagline}
+                    onChange={(e) => setTagline(e.target.value)}
+                    className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
+                    Editorial Email
+                  </label>
+                  <input
+                    type="email"
+                    value={editorialEmail}
+                    onChange={(e) => setEditorialEmail(e.target.value)}
+                    className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
+                    Advertising Email
+                  </label>
+                  <input
+                    type="email"
+                    value={advertisingEmail}
+                    onChange={(e) => setAdvertisingEmail(e.target.value)}
+                    className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="flex items-center justify-between pt-2">
+                  <button
+                    type="submit"
+                    className="bg-[#161513] text-white px-5 py-2 text-xs font-semibold uppercase tracking-[0.12em] hover:bg-[#8B1E2D]"
+                  >
+                    Update Masthead
+                  </button>
+                  {settingsSaved && (
+                    <span className="text-xs font-mono text-[#8B1E2D]">Saved!</span>
+                  )}
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* ARTICLES */}
+        {tab === 'articles' && (
+          <div className="space-y-6">
+            {composingArticle ? (
+              <AdminArticleForm
+                initial={editingArticle}
+                categories={data.categories}
+                onSave={(saved) => {
+                  upsertArticle(saved);
+                  setComposingArticle(false);
+                  setEditingArticle(undefined);
+                }}
+                onCancel={() => {
+                  setComposingArticle(false);
+                  setEditingArticle(undefined);
+                }}
+              />
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap gap-2">
+                    {(['all', 'published', 'draft', 'scheduled'] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setStatusFilter(st)}
+                        className={`px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] border ${
+                          statusFilter === st
+                            ? 'bg-[#8B1E2D] text-white border-[#8B1E2D]'
+                            : 'bg-white text-[#161513] border-[#E4E0D8]'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingArticle(undefined);
+                      setComposingArticle(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 bg-[#8B1E2D] text-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em]"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Compose Story</span>
+                  </button>
+                </div>
+
+                <div className="bg-white border border-[#E4E0D8] divide-y divide-[#E4E0D8]">
+                  {filteredArticles.map((article) => (
+                    <div
+                      key={article.id}
+                      className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#5C5852]">
+                          <span className="text-[#8B1E2D] font-semibold">
+                            {article.status}
+                          </span>{' '}
+                          · {article.categoryName} · {article.authorName} ·{' '}
+                          {formatEditorialDate(article.publishedAt)}
+                        </p>
+                        <h3 className="mt-1 font-editorial text-xl font-bold text-[#161513]">
+                          {article.title}
+                        </h3>
+                        <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              upsertArticle({ ...article, isBreaking: !article.isBreaking })
+                            }
+                            className={`px-2.5 py-1 border font-mono uppercase ${
+                              article.isBreaking
+                                ? 'bg-[#8B1E2D] text-white border-[#8B1E2D]'
+                                : 'bg-[#FAF8F4] border-[#E4E0D8] text-[#5C5852]'
+                            }`}
+                          >
+                            Breaking
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              upsertArticle({
+                                ...article,
+                                isFeaturedLead: !article.isFeaturedLead,
+                              })
+                            }
+                            className={`px-2.5 py-1 border font-mono uppercase ${
+                              article.isFeaturedLead
+                                ? 'bg-[#161513] text-white border-[#161513]'
+                                : 'bg-[#FAF8F4] border-[#E4E0D8] text-[#5C5852]'
+                            }`}
+                          >
+                            Lead Hero
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              upsertArticle({ ...article, isTopStory: !article.isTopStory })
+                            }
+                            className={`px-2.5 py-1 border font-mono uppercase ${
+                              article.isTopStory
+                                ? 'bg-[#161513] text-white border-[#161513]'
+                                : 'bg-[#FAF8F4] border-[#E4E0D8] text-[#5C5852]'
+                            }`}
+                          >
+                            Top Story
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Link
+                          to={`/article/${article.slug}`}
+                          className="border border-[#E4E0D8] px-3 py-1.5 text-xs hover:border-[#161513]"
+                        >
+                          Preview
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingArticle(article);
+                            setComposingArticle(true);
+                          }}
+                          className="p-2 border border-[#E4E0D8] hover:border-[#161513]"
+                          aria-label="Edit article"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteArticle(article.id)}
+                          className="p-2 border border-[#E4E0D8] text-[#8B1E2D] hover:border-[#8B1E2D]"
+                          aria-label="Delete article"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {tab === 'categories' && <AdminCategoriesTab />}
+        {tab === 'releases' && <AdminReleasesTab />}
+        {tab === 'artists' && <AdminArtistsTab />}
+        {tab === 'events' && <AdminEventsTab />}
+        {tab === 'videos' && <AdminVideosAndChartsTab />}
+        {tab === 'ads' && <AdminAdsTab />}
+
+        {/* SUBMISSIONS & SUBSCRIBERS */}
+        {tab === 'submissions' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="lg:col-span-7 bg-white border border-[#E4E0D8] p-6">
+              <h2 className="font-editorial text-2xl font-bold text-[#161513] pb-3 border-b border-[#E4E0D8]">
+                Submitted Stories &amp; Releases ({data.submissions.length})
+              </h2>
+              <div className="divide-y divide-[#E4E0D8]">
+                {data.submissions.map((sub) => (
+                  <div key={sub.id} className="py-4 space-y-2">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8B1E2D] font-semibold">
+                          {sub.submissionType} · {sub.country} · {sub.status}
+                        </p>
+                        <h3 className="font-editorial text-lg font-bold text-[#161513]">
+                          {sub.title}
+                        </h3>
+                        <p className="text-xs text-[#5C5852]">
+                          {sub.contactName} ({sub.contactEmail}) · {sub.organizationOrLabel}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => deleteSubmission(sub.id)}
+                        className="p-1.5 border border-[#E4E0D8] text-[#8B1E2D]"
+                        aria-label="Delete submission"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <p className="text-xs text-[#43403B] leading-relaxed">{sub.details}</p>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleConvertSubmissionToDraft(sub.id)}
+                        className="bg-[#161513] text-white px-3 py-1.5 text-[11px] font-mono uppercase hover:bg-[#8B1E2D]"
+                      >
+                        Convert to Draft Article
+                      </button>
+                      {(['Pending Review', 'Under Consideration', 'Archived'] as const).map(
+                        (st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => updateSubmissionStatus(sub.id, st)}
+                            className={`px-2.5 py-1 border text-[11px] font-mono ${
+                              sub.status === st
+                                ? 'border-[#8B1E2D] text-[#8B1E2D]'
+                                : 'border-[#E4E0D8] text-[#5C5852]'
+                            }`}
+                          >
+                            {st}
+                          </button>
+                        ),
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 bg-white border border-[#E4E0D8] p-6">
+              <h2 className="font-editorial text-2xl font-bold text-[#161513] pb-3 border-b border-[#E4E0D8]">
+                Newsletter Subscribers ({data.subscribers.length})
+              </h2>
+              <div className="divide-y divide-[#E4E0D8]">
+                {data.subscribers.map((s) => (
+                  <div key={s.id} className="py-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-[#161513] truncate">{s.email}</p>
+                      <p className="text-xs text-[#5C5852]">
+                        {s.name || 'Reader'} · {formatEditorialDate(s.subscribedAt)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeSubscriber(s.id)}
+                      className="text-xs text-[#8B1E2D] hover:underline shrink-0"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
