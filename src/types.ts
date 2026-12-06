@@ -61,6 +61,7 @@ export interface MusicRelease {
   releaseType: ReleaseType;
   releaseDate: string;
   coverImage: string;
+  bannerImage?: string;
   genre: string;
   country: string;
   label: string;

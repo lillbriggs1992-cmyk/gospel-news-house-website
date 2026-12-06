@@ -4,12 +4,12 @@ import { ChevronLeft, ChevronRight, ExternalLink, Pause, Play } from 'lucide-rea
 import { usePublication } from '../context/PublicationContext';
 import { formatEditorialDate } from '../services/contentRepository';
 
-const FALLBACK_IMAGES = [
-  '/src/assets/images/choir_live_ministration_1796586509691.jpg',
-  '/src/assets/images/album_afrogospel_cover_1796586509280.jpg',
-  '/src/assets/images/acoustic_hymn_cover_1796586509451.jpg',
-  '/src/assets/images/studio_recording_session_1796586509057.jpg',
-  '/src/assets/images/hero_gospel_worship_1796586508979.jpg',
+const FALLBACK_BANNERS = [
+  '/src/assets/images/banner_sipho_thixo_1796595835043.jpg',
+  '/src/assets/images/banner_adaeze_rivers_1796595836061.jpg',
+  '/src/assets/images/banner_kwame_morning_1796595836333.jpg',
+  '/src/assets/images/banner_rehema_bwana_1796595836519.jpg',
+  '/src/assets/images/banner_caleb_mercy_1796595836610.jpg',
 ];
 
 export const TopSongsSlideshow: React.FC = () => {
@@ -58,25 +58,25 @@ export const TopSongsSlideshow: React.FC = () => {
   return (
     <section
       aria-roledescription="carousel"
-      aria-label="Top 5 Newly Published Gospel Songs Image Slideshow"
+      aria-label="Top 5 Newly Published Gospel Songs Image Banner Slideshow"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       className="bg-[#161513] text-[#FAF8F4] border border-[#161513] overflow-hidden"
     >
-      {/* Full-Bleed Image Slideshow Viewport */}
-      <div className="relative w-full h-[420px] sm:h-[460px] lg:h-[500px] overflow-hidden">
-        {/* Sliding 5-Image Track */}
+      {/* Full-Width 16:9 Image Banner Slideshow */}
+      <div className="relative w-full h-[380px] sm:h-[440px] lg:h-[500px] overflow-hidden">
         <div
           className="flex h-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
           style={{ transform: `translateX(-${safeIndex * 100}%)` }}
         >
           {slides.map((slide, idx) => {
+            const rawBanner = slide.bannerImage || slide.coverImage;
             const imgSrc =
-              !slide.coverImage ||
-              slide.coverImage.startsWith('artwork:') ||
+              !rawBanner ||
+              rawBanner.startsWith('artwork:') ||
               failedImages[slide.id]
-                ? FALLBACK_IMAGES[idx % FALLBACK_IMAGES.length]
-                : slide.coverImage;
+                ? FALLBACK_BANNERS[idx % FALLBACK_BANNERS.length]
+                : rawBanner;
 
             return (
               <div
@@ -86,37 +86,38 @@ export const TopSongsSlideshow: React.FC = () => {
               >
                 <img
                   src={imgSrc}
-                  alt={`${slide.title} by ${slide.artistName}`}
+                  alt={`${slide.artistName} — ${slide.title}`}
+                  loading="eager"
                   referrerPolicy="no-referrer"
                   onError={() =>
                     setFailedImages((prev) => ({ ...prev, [slide.id]: true }))
                   }
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover object-center"
                 />
 
-                {/* High-Contrast Scrim for Writeup Legibility */}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#11100E] via-[#11100E]/65 to-[#11100E]/20" />
-                <div className="absolute inset-0 bg-gradient-to-r from-[#11100E]/90 via-[#11100E]/50 to-transparent" />
+                {/* High-Contrast Scrim for Writeup Tag Legibility */}
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0E0D0B] via-[#0E0D0B]/60 to-[#0E0D0B]/20" />
+                <div className="absolute inset-0 bg-gradient-to-r from-[#0E0D0B]/90 via-[#0E0D0B]/45 to-transparent" />
 
-                {/* Overlaid Writeup Tag & Editorial Caption */}
+                {/* Overlaid Writeup Tag Box */}
                 <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8 lg:p-10">
-                  <div className="max-w-2xl">
-                    {/* Writeup Tag */}
-                    <div className="inline-flex items-center gap-2 bg-[#8B1E2D] text-white px-3 py-1 text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.16em]">
-                      <span>No. {String(idx + 1).padStart(2, '0')}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>New Release</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{slide.releaseType}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{slide.country}</span>
+                  <div className="max-w-2xl bg-[#161513]/85 border border-white/15 border-t-2 border-t-[#8B1E2D] p-4 sm:p-6">
+                    {/* Writeup Kicker Tag */}
+                    <div className="flex flex-wrap items-center gap-2 text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.16em]">
+                      <span className="bg-[#8B1E2D] text-white px-2.5 py-0.5 font-semibold">
+                        Top {String(idx + 1).padStart(2, '0')} · New Song
+                      </span>
+                      <span className="text-[#D7B36A]">
+                        {slide.releaseType} · {slide.country}
+                      </span>
+                      <span className="text-white/50">·</span>
+                      <span className="text-white/75">
+                        {formatEditorialDate(slide.releaseDate)}
+                      </span>
                     </div>
 
-                    <h3 className="mt-3 font-editorial text-2xl sm:text-4xl lg:text-[42px] font-bold leading-[1.12] text-[#FAF8F4] headline-balance">
-                      {slide.title}
-                    </h3>
-
-                    <p className="mt-2 text-sm sm:text-base font-medium text-[#D7B36A]">
+                    {/* Artist Name + Song Title */}
+                    <p className="mt-2.5 text-xs sm:text-sm font-mono uppercase tracking-[0.16em] text-[#D7B36A] font-semibold">
                       {slide.artistSlug ? (
                         <Link
                           to={`/artists/${slide.artistSlug}`}
@@ -127,13 +128,13 @@ export const TopSongsSlideshow: React.FC = () => {
                       ) : (
                         slide.artistName
                       )}
-                      <span className="text-white/50 mx-2">·</span>
-                      <span className="font-mono text-xs text-white/75">
-                        {formatEditorialDate(slide.releaseDate)}
-                      </span>
                     </p>
 
-                    <p className="mt-2.5 text-sm sm:text-base text-white/85 leading-relaxed line-clamp-2 sm:line-clamp-3">
+                    <h2 className="mt-1 font-editorial text-2xl sm:text-3xl lg:text-4xl font-bold leading-[1.12] text-[#FAF8F4] headline-balance">
+                      {slide.title}
+                    </h2>
+
+                    <p className="mt-2 text-xs sm:text-sm text-white/85 leading-relaxed line-clamp-2">
                       {slide.summary}
                     </p>
 
@@ -155,7 +156,7 @@ export const TopSongsSlideshow: React.FC = () => {
                           href={slide.streamingLinks.spotify}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 border border-white/35 bg-[#161513]/70 text-white px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1.5 border border-white/35 bg-white/5 text-white px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap shrink-0"
                         >
                           <span>Spotify</span>
                           <ExternalLink className="w-3 h-3" />
@@ -166,7 +167,7 @@ export const TopSongsSlideshow: React.FC = () => {
                           href={slide.streamingLinks.appleMusic}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 border border-white/35 bg-[#161513]/70 text-white px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1.5 border border-white/35 bg-white/5 text-white px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap shrink-0"
                         >
                           <span>Apple Music</span>
                           <ExternalLink className="w-3 h-3" />
@@ -177,20 +178,9 @@ export const TopSongsSlideshow: React.FC = () => {
                           href={slide.streamingLinks.youtube}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 border border-white/35 bg-[#161513]/70 text-white px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1.5 border border-white/35 bg-white/5 text-white px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap shrink-0"
                         >
                           <span>YouTube</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
-                      {slide.streamingLinks.audiomack && (
-                        <a
-                          href={slide.streamingLinks.audiomack}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 border border-white/35 bg-[#161513]/70 text-white px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <span>Audiomack</span>
                           <ExternalLink className="w-3 h-3" />
                         </a>
                       )}
@@ -202,11 +192,11 @@ export const TopSongsSlideshow: React.FC = () => {
           })}
         </div>
 
-        {/* Top Overlay Bar: Counter + Controls */}
+        {/* Top Overlay Controls */}
         <div className="absolute top-0 inset-x-0 p-4 sm:p-6 flex items-center justify-between gap-4 pointer-events-none">
-          <div className="bg-[#161513]/85 border border-white/20 px-3.5 py-2 pointer-events-auto flex items-center gap-2.5">
+          <div className="bg-[#161513]/90 border border-white/20 px-3.5 py-2 pointer-events-auto flex items-center gap-2.5">
             <span className="text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.16em] text-[#D7B36A] font-semibold whitespace-nowrap">
-              Top 5 Gospel Releases
+              Top 5 Newly Published Songs
             </span>
             <span className="text-white/30">|</span>
             <span className="font-mono text-xs text-white tabular-nums whitespace-nowrap">
@@ -219,7 +209,7 @@ export const TopSongsSlideshow: React.FC = () => {
               type="button"
               onClick={() => setIsPaused((p) => !p)}
               aria-label={isPaused ? 'Resume slideshow auto-advance' : 'Pause slideshow auto-advance'}
-              className="w-10 h-10 inline-flex items-center justify-center bg-[#161513]/85 border border-white/25 text-white/85 hover:text-white hover:border-[#D7B36A] transition-colors"
+              className="w-10 h-10 inline-flex items-center justify-center bg-[#161513]/90 border border-white/25 text-white/85 hover:text-white hover:border-[#D7B36A] transition-colors"
             >
               {isPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
             </button>
@@ -227,7 +217,7 @@ export const TopSongsSlideshow: React.FC = () => {
               type="button"
               onClick={goPrev}
               aria-label="Previous song slide"
-              className="w-10 h-10 inline-flex items-center justify-center bg-[#161513]/85 border border-white/25 text-white hover:bg-[#8B1E2D] hover:border-[#8B1E2D] transition-colors"
+              className="w-10 h-10 inline-flex items-center justify-center bg-[#161513]/90 border border-white/25 text-white hover:bg-[#8B1E2D] hover:border-[#8B1E2D] transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -235,7 +225,7 @@ export const TopSongsSlideshow: React.FC = () => {
               type="button"
               onClick={goNext}
               aria-label="Next song slide"
-              className="w-10 h-10 inline-flex items-center justify-center bg-[#161513]/85 border border-white/25 text-white hover:bg-[#8B1E2D] hover:border-[#8B1E2D] transition-colors"
+              className="w-10 h-10 inline-flex items-center justify-center bg-[#161513]/90 border border-white/25 text-white hover:bg-[#8B1E2D] hover:border-[#8B1E2D] transition-colors"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -243,7 +233,7 @@ export const TopSongsSlideshow: React.FC = () => {
         </div>
       </div>
 
-      {/* 5-Slide Thumbnail / Selector Strip */}
+      {/* 5-Slide Selector Strip */}
       <div
         role="tablist"
         aria-label="Select one of the top 5 newly published songs"

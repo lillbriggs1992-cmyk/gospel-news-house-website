@@ -1,7 +1,7 @@
 import { DEMO_PUBLICATION_DATA } from '../data/demoPublicationData';
 import { PublicationSnapshot } from '../types';
 
-const STORAGE_KEY = 'gnh_publication_v2';
+const STORAGE_KEY = 'gnh_publication_v4';
 
 function cloneDemoData(): PublicationSnapshot {
   return JSON.parse(JSON.stringify(DEMO_PUBLICATION_DATA)) as PublicationSnapshot;

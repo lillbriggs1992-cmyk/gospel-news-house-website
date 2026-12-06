@@ -61,6 +61,11 @@ export const HomePage: React.FC = () => {
 
   return (
     <div>
+      {/* Boomplay-Style Top 5 Newly Published Songs Image Banner Slideshow */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5">
+        <TopSongsSlideshow />
+      </div>
+
       {/* Header Commercial Placement */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5">
         <AdSlot slot="header" />
@@ -403,15 +408,10 @@ export const HomePage: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-b border-[#E4E0D8]">
         <SectionHeading
           title="GOSPEL MUSIC"
-          subtitle="Top 5 newly published songs slideshow, albums, live EPs, collaborations, and editorial music reviews."
+          subtitle="New singles, albums, live EPs, collaborations, and editorial music reviews."
           actionLabel="All Releases"
           actionTo="/music"
         />
-
-        {/* Boomplay-Style Top 5 Newly Published Songs Slideshow */}
-        <div className="mb-8">
-          <TopSongsSlideshow />
-        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Featured Release Spotlight */}
