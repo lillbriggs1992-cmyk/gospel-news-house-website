@@ -600,7 +600,7 @@ export const DEMO_PUBLICATION_DATA: PublicationSnapshot = {
       artistSlug: 'caleb-thorne-ensemble',
       releaseType: 'Collaboration',
       releaseDate: '2026-11-10',
-      coverImage: 'artwork:release-transatlantic',
+      coverImage: '/src/assets/images/hero_gospel_worship_1796586508979.jpg',
       genre: 'Gospel Choir / Afro-Soul',
       country: 'USA / Nigeria',
       label: 'Peachtree Gospel Records',
