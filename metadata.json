@@ -1,0 +1,6 @@
+{
+  "name": "Gospel News House",
+  "description": "Gospel music, videos, breaking ministry news, verified lyrics, weekly gospel charts, and artist directory with an integrated admin upload studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
