@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Pencil, Plus, Power, RefreshCw, Trash2, X } from 'lucide-react';
 import { usePublication } from '../../context/PublicationContext';
-import { formatEditorialDate } from '../../services/contentRepository';
+import { formatEditorialDate, slugify } from '../../services/contentRepository';
 import {
   AdCampaign,
   AdSlotLocation,
@@ -24,111 +24,362 @@ const PRESET_COVERS = [
   '/src/assets/images/choir_live_ministration_1796586509691.jpg',
 ];
 
-/* ------------------ CATEGORIES TAB ------------------ */
+/* ------------------ CATEGORIES TAB (SUPABASE public.categories) ------------------ */
 export const AdminCategoriesTab: React.FC = () => {
-  const { data, upsertCategory, deleteCategory } = usePublication();
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [editId, setEditId] = useState<string | undefined>(undefined);
+  const { supabaseCategoriesState } = usePublication();
+  const {
+    status,
+    loading,
+    mutating,
+    error: loadError,
+    categories,
+    retest,
+    createCategory,
+    updateCategory,
+    toggleCategoryActive,
+    deleteCategory,
+  } = supabaseCategoriesState;
 
-  const handleSave = (e: React.FormEvent) => {
+  const [name, setName] = useState('');
+  const [slug, setSlug] = useState('');
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [description, setDescription] = useState('');
+  const [isActive, setIsActive] = useState(true);
+  const [editId, setEditId] = useState<string | undefined>(undefined);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null,
+  );
+
+  const resetForm = () => {
+    setEditId(undefined);
+    setName('');
+    setSlug('');
+    setSlugTouched(false);
+    setDescription('');
+    setIsActive(true);
+  };
+
+  const handleNameChange = (value: string) => {
+    setName(value);
+    if (!slugTouched && !editId) {
+      setSlug(slugify(value));
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    upsertCategory({
-      id: editId,
+    setFeedback(null);
+
+    const payload = {
       name: name.trim(),
-      description: description.trim() || `${name.trim()} reporting and features.`,
-      showInHeader: true,
-    });
-    setName('');
-    setDescription('');
-    setEditId(undefined);
+      slug: slug.trim() || slugify(name),
+      description: description.trim(),
+      isActive,
+    };
+
+    if (editId) {
+      const res = await updateCategory(editId, payload);
+      if (res.ok) {
+        setFeedback({ type: 'success', text: `Category "${payload.name}" updated in Supabase.` });
+        resetForm();
+      } else {
+        setFeedback({ type: 'error', text: res.error || 'Failed to update category.' });
+      }
+    } else {
+      const res = await createCategory(payload);
+      if (res.ok) {
+        setFeedback({ type: 'success', text: `Category "${payload.name}" created in Supabase.` });
+        resetForm();
+      } else {
+        setFeedback({ type: 'error', text: res.error || 'Failed to create category.' });
+      }
+    }
+  };
+
+  const handleToggleActive = async (id: string, currentActive: boolean, catName: string) => {
+    setFeedback(null);
+    const nextActive = !currentActive;
+    const res = await toggleCategoryActive(id, nextActive);
+    if (res.ok) {
+      setFeedback({
+        type: 'success',
+        text: `Category "${catName}" ${nextActive ? 'activated' : 'deactivated'}.`,
+      });
+    } else {
+      setFeedback({ type: 'error', text: res.error || 'Unable to change category status.' });
+    }
+  };
+
+  const handleDelete = async (id: string, catName: string) => {
+    setFeedback(null);
+    const res = await deleteCategory(id);
+    setConfirmDeleteId(null);
+    if (res.ok) {
+      if (editId === id) resetForm();
+      setFeedback({ type: 'success', text: `Category "${catName}" deleted from Supabase.` });
+    } else {
+      setFeedback({ type: 'error', text: res.error || 'Unable to delete category.' });
+    }
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <form onSubmit={handleSave} className="lg:col-span-5 bg-white border border-[#E4E0D8] p-5 space-y-4">
-        <h3 className="font-editorial text-xl font-bold text-[#161513]">
-          {editId ? 'Edit Category' : 'Add Editorial Category'}
-        </h3>
-        <div>
-          <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
-            Category Name *
-          </label>
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
-            Description
-          </label>
-          <textarea
-            rows={3}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
-          />
-        </div>
-        <div className="flex gap-2">
+    <div className="space-y-4">
+      {/* Feedback & Query State Messages */}
+      {feedback && (
+        <div
+          role="status"
+          className={`flex items-center justify-between gap-4 px-4 py-3 border text-xs ${
+            feedback.type === 'success'
+              ? 'bg-[#FAF8F4] border-[#161513] text-[#161513]'
+              : 'bg-[#FFF5F5] border-[#8B1E2D] text-[#8B1E2D]'
+          }`}
+        >
+          <span>{feedback.text}</span>
           <button
-            type="submit"
-            className="bg-[#8B1E2D] text-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em]"
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-[11px] font-mono uppercase underline shrink-0"
           >
-            {editId ? 'Update Category' : 'Add Category'}
+            Dismiss
           </button>
-          {editId && (
+        </div>
+      )}
+
+      {loadError && (
+        <div
+          role="alert"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border border-[#8B1E2D] bg-[#FFF5F5] text-xs text-[#8B1E2D]"
+        >
+          <span>
+            <strong className="font-semibold uppercase tracking-[0.08em]">
+              Supabase Categories Error:
+            </strong>{' '}
+            {loadError}
+          </span>
+          <button
+            type="button"
+            onClick={() => void retest()}
+            disabled={loading}
+            className="border border-[#8B1E2D] bg-white px-3 py-1.5 text-[11px] font-mono uppercase text-[#8B1E2D] hover:bg-[#8B1E2D] hover:text-white transition-colors shrink-0"
+          >
+            {loading ? 'Retrying...' : 'Retry Load'}
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <form
+          onSubmit={(e) => void handleSave(e)}
+          className="lg:col-span-5 bg-white border border-[#E4E0D8] p-5 space-y-4 self-start"
+        >
+          <h3 className="font-editorial text-xl font-bold text-[#161513]">
+            {editId ? 'Edit Category' : 'Add Editorial Category'}
+          </h3>
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
+              Category Name *
+            </label>
+            <input
+              type="text"
+              required
+              value={name}
+              onChange={(e) => handleNameChange(e.target.value)}
+              placeholder="e.g. Gospel Music"
+              className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
+              URL Slug
+            </label>
+            <input
+              type="text"
+              value={slug}
+              onChange={(e) => {
+                setSlugTouched(true);
+                setSlug(e.target.value);
+              }}
+              placeholder="auto-generated-from-name"
+              className="w-full border border-[#E4E0D8] px-3 py-2 text-xs font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
+              Description
+            </label>
+            <textarea
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Editorial scope for this category..."
+              className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-[#161513] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(e) => setIsActive(e.target.checked)}
+              className="accent-[#8B1E2D]"
+            />
+            <span>Active (visible on publication category listings)</span>
+          </label>
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={mutating || status === 'unconfigured'}
+              className="bg-[#8B1E2D] text-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] hover:bg-[#6E1522] disabled:opacity-50"
+            >
+              {mutating
+                ? 'Saving...'
+                : editId
+                  ? 'Update Category'
+                  : 'Add Category'}
+            </button>
+            {editId && (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="border border-[#E4E0D8] px-4 py-2 text-xs uppercase hover:border-[#161513]"
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+
+        <div className="lg:col-span-7 bg-white border border-[#E4E0D8]">
+          <div className="px-4 py-3 border-b border-[#E4E0D8] bg-[#FAF8F4] flex items-center justify-between gap-3">
+            <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#5C5852]">
+              {loading
+                ? 'Loading categories from Supabase...'
+                : `${categories.length} ${categories.length === 1 ? 'Category' : 'Categories'} · public.categories`}
+            </p>
             <button
               type="button"
-              onClick={() => {
-                setEditId(undefined);
-                setName('');
-                setDescription('');
-              }}
-              className="border border-[#E4E0D8] px-4 py-2 text-xs uppercase"
+              onClick={() => void retest()}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 border border-[#E4E0D8] bg-white px-3 py-1 text-[11px] font-mono uppercase text-[#161513] hover:border-[#161513] disabled:opacity-50"
             >
-              Cancel
+              <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
             </button>
+          </div>
+
+          {loading ? (
+            <div className="p-8 text-center text-xs font-mono uppercase tracking-[0.14em] text-[#5C5852]">
+              Loading categories from Supabase...
+            </div>
+          ) : categories.length === 0 ? (
+            <div className="p-8 text-center text-sm text-[#5C5852]">
+              {status === 'connected'
+                ? 'No categories found in public.categories yet. Add your first editorial category using the form.'
+                : 'Categories will load here once Supabase connects cleanly.'}
+            </div>
+          ) : (
+            <div className="divide-y divide-[#E4E0D8]">
+              {categories.map((cat) => {
+                const active = cat.isActive !== false;
+                const confirmingDelete = confirmDeleteId === cat.id;
+
+                return (
+                  <div key={cat.id} className="p-4 flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-editorial text-lg font-bold text-[#161513]">
+                          {cat.name}
+                        </p>
+                        <span
+                          className={`px-2 py-0.5 text-[10px] font-mono uppercase tracking-[0.12em] border ${
+                            active
+                              ? 'bg-[#161513] text-white border-[#161513]'
+                              : 'bg-[#FAF8F4] text-[#5C5852] border-[#E4E0D8]'
+                          }`}
+                        >
+                          {active ? 'Active' : 'Inactive'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-mono text-[#8B1E2D]">/category/{cat.slug}</p>
+                      {cat.description && (
+                        <p className="mt-1 text-xs text-[#5C5852]">{cat.description}</p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={mutating}
+                        onClick={() => void handleToggleActive(cat.id, active, cat.name)}
+                        title={active ? 'Deactivate category' : 'Activate category'}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 border text-[11px] font-mono uppercase transition-colors disabled:opacity-50 ${
+                          active
+                            ? 'border-[#E4E0D8] text-[#5C5852] hover:border-[#161513] hover:text-[#161513]'
+                            : 'border-[#8B1E2D] text-[#8B1E2D] hover:bg-[#8B1E2D] hover:text-white'
+                        }`}
+                      >
+                        <Power className="w-3 h-3" />
+                        <span>{active ? 'Deactivate' : 'Activate'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={mutating}
+                        onClick={() => {
+                          setEditId(cat.id);
+                          setName(cat.name);
+                          setSlug(cat.slug);
+                          setSlugTouched(true);
+                          setDescription(cat.description);
+                          setIsActive(active);
+                          setFeedback(null);
+                        }}
+                        className="p-1.5 border border-[#E4E0D8] hover:border-[#161513] disabled:opacity-50"
+                        aria-label={`Edit ${cat.name}`}
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+
+                      {confirmingDelete ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={mutating}
+                            onClick={() => void handleDelete(cat.id, cat.name)}
+                            className="p-1.5 bg-[#8B1E2D] text-white border border-[#8B1E2D] hover:bg-[#6E1522] disabled:opacity-50"
+                            aria-label={`Confirm delete ${cat.name}`}
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={mutating}
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="p-1.5 border border-[#E4E0D8] hover:border-[#161513]"
+                            aria-label="Cancel delete"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={mutating}
+                          onClick={() => setConfirmDeleteId(cat.id)}
+                          className="p-1.5 border border-[#E4E0D8] text-[#8B1E2D] hover:border-[#8B1E2D] disabled:opacity-50"
+                          aria-label={`Delete ${cat.name}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
-      </form>
-
-      <div className="lg:col-span-7 bg-white border border-[#E4E0D8] divide-y divide-[#E4E0D8]">
-        {data.categories.map((cat) => (
-          <div key={cat.id} className="p-4 flex items-start justify-between gap-4">
-            <div>
-              <p className="font-editorial text-lg font-bold text-[#161513]">{cat.name}</p>
-              <p className="text-[11px] font-mono text-[#8B1E2D]">/category/{cat.slug}</p>
-              <p className="mt-1 text-xs text-[#5C5852]">{cat.description}</p>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setEditId(cat.id);
-                  setName(cat.name);
-                  setDescription(cat.description);
-                }}
-                className="p-1.5 border border-[#E4E0D8] hover:border-[#161513]"
-                aria-label="Edit category"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => deleteCategory(cat.id)}
-                className="p-1.5 border border-[#E4E0D8] text-[#8B1E2D] hover:border-[#8B1E2D]"
-                aria-label="Delete category"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        ))}
       </div>
     </div>
   );

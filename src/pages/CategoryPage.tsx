@@ -53,7 +53,9 @@ export const CategoryPage: React.FC<{ forcedSlug?: string }> = ({ forcedSlug }) 
             >
               All Stories
             </Link>
-            {data.categories.map((cat) => (
+            {data.categories
+              .filter((cat) => cat.isActive !== false)
+              .map((cat) => (
               <Link
                 key={cat.id}
                 to={`/category/${cat.slug}`}

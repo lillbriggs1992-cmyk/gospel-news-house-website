@@ -1,13 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Eye,
+  EyeOff,
   FileText,
   Layers,
+  Lock,
+  LogOut,
   Megaphone,
   Music,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
+  ShieldAlert,
   Trash2,
   Users,
   Calendar,
@@ -15,6 +21,7 @@ import {
   Inbox,
 } from 'lucide-react';
 import { usePublication } from '../context/PublicationContext';
+import { useSupabaseAuth } from '../hooks/useSupabaseAuth';
 import { formatEditorialDate, slugify } from '../services/contentRepository';
 import { Article, ArticleStatus } from '../types';
 import { AdminArticleForm } from '../components/admin/AdminArticleForm';
@@ -41,6 +48,7 @@ type AdminTab =
 export const AdminPage: React.FC = () => {
   const {
     data,
+    supabaseCategoriesState,
     upsertArticle,
     deleteArticle,
     updateSubmissionStatus,
@@ -49,6 +57,13 @@ export const AdminPage: React.FC = () => {
     updateSettings,
     resetDemoData,
   } = usePublication();
+
+  const auth = useSupabaseAuth();
+  const isAdmin = auth.role === 'admin';
+
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   const [tab, setTab] = useState<AdminTab>('overview');
   const [composingArticle, setComposingArticle] = useState(false);
@@ -59,6 +74,12 @@ export const AdminPage: React.FC = () => {
   const [tagline, setTagline] = useState(data.settings.tagline);
   const [editorialEmail, setEditorialEmail] = useState(data.settings.editorialEmail);
   const [advertisingEmail, setAdvertisingEmail] = useState(data.settings.advertisingEmail);
+
+  useEffect(() => {
+    if (!isAdmin && tab === 'ads') {
+      setTab('overview');
+    }
+  }, [isAdmin, tab]);
 
   const filteredArticles = useMemo(() => {
     const base =
@@ -73,14 +94,15 @@ export const AdminPage: React.FC = () => {
   const handleConvertSubmissionToDraft = (subId: string) => {
     const sub = data.submissions.find((s) => s.id === subId);
     if (!sub) return;
+    const fallbackCat = data.categories[0] || { slug: 'gospel-news', name: 'Gospel News' };
     const cat =
       sub.submissionType === 'Music Release'
-        ? data.categories.find((c) => c.slug === 'gospel-music') || data.categories[0]
+        ? data.categories.find((c) => c.slug === 'gospel-music') || fallbackCat
         : sub.submissionType === 'Event Announcement'
-          ? data.categories.find((c) => c.slug === 'events-reviews') || data.categories[0]
+          ? data.categories.find((c) => c.slug === 'events-reviews') || fallbackCat
           : sub.submissionType === 'Interview Request'
-            ? data.categories.find((c) => c.slug === 'interviews') || data.categories[0]
-            : data.categories[0];
+            ? data.categories.find((c) => c.slug === 'interviews') || fallbackCat
+            : fallbackCat;
 
     const created = upsertArticle({
       slug: slugify(sub.title),
@@ -128,17 +150,215 @@ export const AdminPage: React.FC = () => {
     window.setTimeout(() => setSettingsSaved(false), 2500);
   };
 
-  const navButtons: { key: AdminTab; label: string; icon: React.ReactNode }[] = [
+  const handleSignInSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await auth.signIn(loginEmail, loginPassword);
+    if (ok) {
+      setLoginPassword('');
+      void supabaseCategoriesState.retest();
+    }
+  };
+
+  const navButtons: { key: AdminTab; label: string; icon: React.ReactNode; adminOnly?: boolean }[] = [
     { key: 'overview', label: 'Overview', icon: <Layers className="w-4 h-4" /> },
     { key: 'articles', label: `Articles (${data.articles.length})`, icon: <FileText className="w-4 h-4" /> },
-    { key: 'categories', label: 'Categories', icon: <Layers className="w-4 h-4" /> },
+    {
+      key: 'categories',
+      label: `Categories (${supabaseCategoriesState.categories.length})`,
+      icon: <Layers className="w-4 h-4" />,
+    },
     { key: 'releases', label: `Music (${data.releases.length})`, icon: <Music className="w-4 h-4" /> },
     { key: 'artists', label: `Artists (${data.artists.length})`, icon: <Users className="w-4 h-4" /> },
     { key: 'events', label: `Events (${data.events.length})`, icon: <Calendar className="w-4 h-4" /> },
     { key: 'videos', label: 'Videos & Charts', icon: <Video className="w-4 h-4" /> },
-    { key: 'ads', label: 'Ads & Enquiries', icon: <Megaphone className="w-4 h-4" /> },
+    { key: 'ads', label: 'Ads & Enquiries', icon: <Megaphone className="w-4 h-4" />, adminOnly: true },
     { key: 'submissions', label: 'Inbox & Subscribers', icon: <Inbox className="w-4 h-4" /> },
   ];
+
+  const visibleNavButtons = navButtons.filter((btn) => !btn.adminOnly || isAdmin);
+
+  if (auth.initializing) {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-16">
+        <div className="bg-white border border-[#E4E0D8] border-t-2 border-t-[#8B1E2D] p-8 text-center space-y-3">
+          <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#8B1E2D]">
+            Gospel News House · Editorial Desk
+          </p>
+          <h1 className="font-editorial text-2xl font-bold text-[#161513]">
+            Verifying Staff Session
+          </h1>
+          <p className="text-xs text-[#5C5852]">
+            Checking your Supabase authentication session and staff permissions in{' '}
+            <code className="font-mono text-[#161513]">public.profiles</code>...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!auth.user) {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-14">
+        <div className="bg-white border border-[#E4E0D8] border-t-2 border-t-[#8B1E2D] p-6 sm:p-8 space-y-6">
+          <div className="pb-4 border-b border-[#E4E0D8]">
+            <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#8B1E2D] flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5" />
+              <span>Gospel News House · Protected Desk</span>
+            </p>
+            <h1 className="mt-2 font-editorial text-3xl font-bold text-[#161513]">
+              Editorial Staff Sign In
+            </h1>
+            <p className="mt-1.5 text-xs text-[#5C5852]">
+              Sign in with your Supabase administrator or editor credentials to manage editorial
+              sections and categories.
+            </p>
+          </div>
+
+          {auth.successMessage && (
+            <div
+              role="status"
+              className="px-4 py-3 border border-[#161513] bg-[#FAF8F4] text-xs text-[#161513]"
+            >
+              {auth.successMessage}
+            </div>
+          )}
+
+          {auth.error && (
+            <div
+              role="alert"
+              className="px-4 py-3 border border-[#8B1E2D] bg-[#FFF5F5] text-xs text-[#8B1E2D]"
+            >
+              {auth.error}
+            </div>
+          )}
+
+          <form onSubmit={(e) => void handleSignInSubmit(e)} className="space-y-4">
+            <div>
+              <label
+                htmlFor="gnh-admin-email"
+                className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1.5"
+              >
+                Staff Email Address
+              </label>
+              <input
+                id="gnh-admin-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                placeholder="editor@gospelnewshouse.com"
+                className="w-full border border-[#E4E0D8] px-3 py-2.5 text-sm focus:border-[#161513] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="gnh-admin-password"
+                className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1.5"
+              >
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  id="gnh-admin-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full border border-[#E4E0D8] px-3 py-2.5 pr-10 text-sm focus:border-[#161513] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#5C5852] hover:text-[#161513]"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="submit"
+                disabled={auth.submitting || !auth.configured}
+                className="bg-[#8B1E2D] text-white px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#6E1522] disabled:opacity-50"
+              >
+                {auth.submitting ? 'Signing In...' : 'Sign In to Desk'}
+              </button>
+              <Link
+                to="/"
+                className="text-xs font-mono uppercase tracking-[0.12em] text-[#5C5852] hover:text-[#161513]"
+              >
+                Back to Front Page
+              </Link>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  if (!auth.isAuthorized) {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-14">
+        <div className="bg-white border border-[#E4E0D8] border-t-2 border-t-[#8B1E2D] p-6 sm:p-8 space-y-5">
+          <div className="flex items-start gap-3 pb-4 border-b border-[#E4E0D8]">
+            <ShieldAlert className="w-5 h-5 text-[#8B1E2D] shrink-0 mt-0.5" />
+            <div>
+              <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#8B1E2D]">
+                Authorization Required
+              </p>
+              <h1 className="mt-1 font-editorial text-2xl font-bold text-[#161513]">
+                Editorial Access Restricted
+              </h1>
+            </div>
+          </div>
+
+          <p className="text-xs text-[#5C5852] leading-relaxed">
+            Signed in as <strong className="text-[#161513]">{auth.user.email}</strong>. Verified
+            profile role:{' '}
+            <code className="font-mono text-[#8B1E2D]">
+              {auth.profile?.role ?? 'unassigned'}
+            </code>
+            .
+          </p>
+
+          {auth.error && (
+            <div
+              role="alert"
+              className="px-4 py-3 border border-[#8B1E2D] bg-[#FFF5F5] text-xs text-[#8B1E2D]"
+            >
+              {auth.error}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => void auth.refreshProfile()}
+              className="inline-flex items-center gap-1.5 border border-[#E4E0D8] bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] hover:border-[#161513]"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry Role Check</span>
+            </button>
+            <button
+              type="button"
+              disabled={auth.submitting}
+              onClick={() => void auth.signOut()}
+              className="inline-flex items-center gap-1.5 bg-[#161513] text-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] hover:bg-[#8B1E2D]"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -152,9 +372,16 @@ export const AdminPage: React.FC = () => {
             Publication Desk &amp; Content Manager
           </h1>
           <p className="mt-2 text-xs text-[#5C5852] max-w-2xl">
-            Frontend demonstration workspace: edits save to your local browser via{' '}
-            <code className="font-mono text-[#161513]">contentRepository</code> so you can preview
-            live updates immediately before connecting Supabase authentication and tables.
+            Signed in as{' '}
+            <strong className="text-[#161513]">
+              {auth.profile?.fullName || auth.user.email}
+            </strong>{' '}
+            · Role:{' '}
+            <span className="font-mono uppercase text-[#8B1E2D] font-semibold">
+              {auth.role}
+            </span>
+            . Categories are live-synced with Supabase{' '}
+            <code className="font-mono text-[#161513]">public.categories</code>.
           </p>
         </div>
 
@@ -165,18 +392,20 @@ export const AdminPage: React.FC = () => {
           >
             View Live Site
           </Link>
-          <button
-            type="button"
-            onClick={() => {
-              resetDemoData();
-              setComposingArticle(false);
-              setEditingArticle(undefined);
-            }}
-            className="inline-flex items-center gap-1.5 border border-[#E4E0D8] bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#5C5852] hover:text-[#8B1E2D]"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Demo Data</span>
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                resetDemoData();
+                setComposingArticle(false);
+                setEditingArticle(undefined);
+              }}
+              className="inline-flex items-center gap-1.5 border border-[#E4E0D8] bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#5C5852] hover:text-[#8B1E2D]"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset Demo Data</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -189,6 +418,15 @@ export const AdminPage: React.FC = () => {
             <Plus className="w-3.5 h-3.5" />
             <span>New Article</span>
           </button>
+          <button
+            type="button"
+            disabled={auth.submitting}
+            onClick={() => void auth.signOut()}
+            className="inline-flex items-center gap-1.5 border border-[#161513] bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#161513] hover:bg-[#161513] hover:text-white transition-colors"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sign Out</span>
+          </button>
         </div>
       </header>
 
@@ -197,7 +435,7 @@ export const AdminPage: React.FC = () => {
         aria-label="Admin sections"
         className="mt-6 flex flex-wrap gap-1.5 pb-4 border-b border-[#E4E0D8]"
       >
-        {navButtons.map((btn) => (
+        {visibleNavButtons.map((btn) => (
           <button
             key={btn.key}
             type="button"
@@ -289,59 +527,73 @@ export const AdminPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Publication Settings */}
-              <form
-                onSubmit={handleSaveSettings}
-                className="lg:col-span-5 bg-white border border-[#E4E0D8] p-6 space-y-4"
-              >
-                <h2 className="font-editorial text-2xl font-bold text-[#161513] pb-3 border-b border-[#E4E0D8]">
-                  Publication Masthead Settings
-                </h2>
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
-                    Top Bar Tagline
-                  </label>
-                  <input
-                    type="text"
-                    value={tagline}
-                    onChange={(e) => setTagline(e.target.value)}
-                    className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
-                  />
+              {/* Publication Settings (Admin Only) */}
+              {isAdmin ? (
+                <form
+                  onSubmit={handleSaveSettings}
+                  className="lg:col-span-5 bg-white border border-[#E4E0D8] p-6 space-y-4"
+                >
+                  <h2 className="font-editorial text-2xl font-bold text-[#161513] pb-3 border-b border-[#E4E0D8]">
+                    Publication Masthead Settings
+                  </h2>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
+                      Top Bar Tagline
+                    </label>
+                    <input
+                      type="text"
+                      value={tagline}
+                      onChange={(e) => setTagline(e.target.value)}
+                      className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
+                      Editorial Email
+                    </label>
+                    <input
+                      type="email"
+                      value={editorialEmail}
+                      onChange={(e) => setEditorialEmail(e.target.value)}
+                      className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
+                      Advertising Email
+                    </label>
+                    <input
+                      type="email"
+                      value={advertisingEmail}
+                      onChange={(e) => setAdvertisingEmail(e.target.value)}
+                      className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between pt-2">
+                    <button
+                      type="submit"
+                      className="bg-[#161513] text-white px-5 py-2 text-xs font-semibold uppercase tracking-[0.12em] hover:bg-[#8B1E2D]"
+                    >
+                      Update Masthead
+                    </button>
+                    {settingsSaved && (
+                      <span className="text-xs font-mono text-[#8B1E2D]">Saved!</span>
+                    )}
+                  </div>
+                </form>
+              ) : (
+                <div className="lg:col-span-5 bg-white border border-[#E4E0D8] p-6 space-y-3">
+                  <h2 className="font-editorial text-2xl font-bold text-[#161513] pb-3 border-b border-[#E4E0D8]">
+                    Editorial Role Permissions
+                  </h2>
+                  <p className="text-xs text-[#5C5852] leading-relaxed">
+                    You are signed in with the <strong className="text-[#161513]">editor</strong>{' '}
+                    role. You can manage articles, live Supabase categories, music releases,
+                    artists, events, videos, charts, and submissions. Publication masthead settings
+                    and commercial ad campaigns are restricted to administrators.
+                  </p>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
-                    Editorial Email
-                  </label>
-                  <input
-                    type="email"
-                    value={editorialEmail}
-                    onChange={(e) => setEditorialEmail(e.target.value)}
-                    className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
-                    Advertising Email
-                  </label>
-                  <input
-                    type="email"
-                    value={advertisingEmail}
-                    onChange={(e) => setAdvertisingEmail(e.target.value)}
-                    className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="flex items-center justify-between pt-2">
-                  <button
-                    type="submit"
-                    className="bg-[#161513] text-white px-5 py-2 text-xs font-semibold uppercase tracking-[0.12em] hover:bg-[#8B1E2D]"
-                  >
-                    Update Masthead
-                  </button>
-                  {settingsSaved && (
-                    <span className="text-xs font-mono text-[#8B1E2D]">Saved!</span>
-                  )}
-                </div>
-              </form>
+              )}
             </div>
           </div>
         )}
@@ -498,7 +750,7 @@ export const AdminPage: React.FC = () => {
         {tab === 'artists' && <AdminArtistsTab />}
         {tab === 'events' && <AdminEventsTab />}
         {tab === 'videos' && <AdminVideosAndChartsTab />}
-        {tab === 'ads' && <AdminAdsTab />}
+        {tab === 'ads' && isAdmin && <AdminAdsTab />}
 
         {/* SUBMISSIONS & SUBSCRIBERS */}
         {tab === 'submissions' && (

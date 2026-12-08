@@ -73,6 +73,15 @@ export const PublicationProvider: React.FC<{ children: React.ReactNode }> = ({ c
     contentRepository.saveSnapshot(data);
   }, [data]);
 
+  useEffect(() => {
+    if (supabaseCategoriesState.status === 'connected') {
+      setData((prev) => ({
+        ...prev,
+        categories: supabaseCategoriesState.categories,
+      }));
+    }
+  }, [supabaseCategoriesState.status, supabaseCategoriesState.categories]);
+
   const publishedArticles = useMemo(() => {
     return [...data.articles]
       .filter((a) => a.status === 'published')

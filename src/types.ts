@@ -42,6 +42,7 @@ export interface CategoryItem {
   name: string;
   description: string;
   showInHeader?: boolean;
+  isActive?: boolean;
 }
 
 export type ReleaseType =
