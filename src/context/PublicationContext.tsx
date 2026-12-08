@@ -1,6 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { contentRepository, slugify } from '../services/contentRepository';
 import {
+  useSupabaseCategories,
+  UseSupabaseCategoriesState,
+} from '../hooks/useSupabaseCategories';
+import {
   AdCampaign,
   AdEnquiry,
   Article,
@@ -18,6 +22,7 @@ import {
 
 interface PublicationContextValue {
   data: PublicationSnapshot;
+  supabaseCategoriesState: UseSupabaseCategoriesState;
   publishedArticles: Article[];
   breakingArticles: Article[];
   leadArticle: Article | undefined;
@@ -62,6 +67,7 @@ function makeId(prefix: string): string {
 
 export const PublicationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [data, setData] = useState<PublicationSnapshot>(() => contentRepository.loadSnapshot());
+  const supabaseCategoriesState = useSupabaseCategories();
 
   useEffect(() => {
     contentRepository.saveSnapshot(data);
@@ -405,6 +411,7 @@ export const PublicationProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const value = useMemo<PublicationContextValue>(
     () => ({
       data,
+      supabaseCategoriesState,
       publishedArticles,
       breakingArticles,
       leadArticle,
@@ -438,6 +445,7 @@ export const PublicationProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }),
     [
       data,
+      supabaseCategoriesState,
       publishedArticles,
       breakingArticles,
       leadArticle,
