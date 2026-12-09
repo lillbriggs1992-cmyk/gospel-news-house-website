@@ -15,7 +15,6 @@ import {
   PenTool,
   Plus,
   RefreshCw,
-  RotateCcw,
   Search,
   ShieldAlert,
   Trash2,
@@ -71,7 +70,6 @@ export const AdminPage: React.FC = () => {
     deleteSubmission,
     removeSubscriber,
     updateSettings,
-    resetDemoData,
   } = usePublication();
 
   const auth = useSupabaseAuth();
@@ -650,20 +648,6 @@ export const AdminPage: React.FC = () => {
           >
             View Live Site
           </Link>
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => {
-                resetDemoData();
-                setComposingArticle(false);
-                setEditingArticle(undefined);
-              }}
-              className="inline-flex items-center gap-1.5 border border-[#E4E0D8] bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#5C5852] hover:text-[#8B1E2D]"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset Demo Data</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={() => {
