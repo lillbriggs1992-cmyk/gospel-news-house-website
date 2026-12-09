@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Calendar, ExternalLink, MapPin, Play } from 'lucide-react';
 import { usePublication } from '../context/PublicationContext';
 import { formatEditorialDate } from '../services/contentRepository';
+import { extractValidStreamingPlatforms } from '../services/supabaseMusicService';
+import { getEffectiveTicketLink } from '../services/supabaseEventsService';
 import { ChartCategoryKey, VideoEntry } from '../types';
 import { AdSlot } from '../components/AdSlot';
 import { EditorialImage } from '../components/EditorialImage';
@@ -19,8 +21,16 @@ const CHART_LABELS: { key: ChartCategoryKey; title: string }[] = [
 ];
 
 export const HomePage: React.FC = () => {
-  const { data, publishedArticles, leadArticle, secondaryFeatured, topStories } =
-    usePublication();
+  const {
+    data,
+    publishedArticles,
+    publishedReleases,
+    publishedVideos,
+    upcomingEvents: allUpcomingEvents,
+    leadArticle,
+    secondaryFeatured,
+    topStories,
+  } = usePublication();
   const [visibleLatestCount, setVisibleLatestCount] = useState(4);
   const [activeVideo, setActiveVideo] = useState<VideoEntry | null>(null);
 
@@ -50,11 +60,30 @@ export const HomePage: React.FC = () => {
     return (flagged.length >= 4 ? flagged : data.artists).slice(0, 4);
   }, [data.artists]);
 
-  const leadRelease = data.releases[0];
-  const secondaryReleases = data.releases.slice(1, 5);
-  const upcomingEvents = data.events.slice(0, 4);
-  const leadVideo = data.videos[0];
-  const secondaryVideos = data.videos.slice(1, 5);
+  const sortedHomeReleases = useMemo(() => {
+    return [...publishedReleases].sort((a, b) => {
+      if (a.featured !== b.featured) return a.featured ? -1 : 1;
+      return new Date(b.releaseDate).getTime() - new Date(a.releaseDate).getTime();
+    });
+  }, [publishedReleases]);
+
+  const leadRelease = sortedHomeReleases[0];
+  const secondaryReleases = sortedHomeReleases.slice(1, 5);
+  const upcomingEvents = useMemo(
+    () =>
+      allUpcomingEvents
+        .filter((e) => e.status !== 'cancelled')
+        .slice(0, 4),
+    [allUpcomingEvents],
+  );
+  const featuredHomeVideos = useMemo(() => {
+    return [...publishedVideos].sort((a, b) => {
+      if (a.featured !== b.featured) return a.featured ? -1 : 1;
+      return (new Date(b.publishedAt).getTime() || 0) - (new Date(a.publishedAt).getTime() || 0);
+    });
+  }, [publishedVideos]);
+  const leadVideo = featuredHomeVideos[0];
+  const secondaryVideos = featuredHomeVideos.slice(1, 5);
 
   const visibleLatest = latestFeed.slice(0, visibleLatestCount);
   const hasMoreLatest = visibleLatestCount < latestFeed.length;
@@ -418,20 +447,22 @@ export const HomePage: React.FC = () => {
           {leadRelease && (
             <article className="lg:col-span-5 bg-white border border-[#E4E0D8] p-5">
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-start">
-                <div className="sm:col-span-5">
+                <Link to={`/music/${leadRelease.slug}`} className="sm:col-span-5 block">
                   <EditorialImage
                     src={leadRelease.coverImage}
                     alt={`${leadRelease.title} cover art`}
                     aspectClass="aspect-square"
                   />
-                </div>
+                </Link>
                 <div className="sm:col-span-7">
                   <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#8B1E2D] font-semibold">
                     {leadRelease.releaseType} · {leadRelease.country}
                   </p>
-                  <h3 className="mt-1 font-editorial text-2xl font-bold text-[#161513] leading-tight">
-                    {leadRelease.title}
-                  </h3>
+                  <Link to={`/music/${leadRelease.slug}`} className="block mt-1 group">
+                    <h3 className="font-editorial text-2xl font-bold text-[#161513] leading-tight group-hover:text-[#8B1E2D] transition-colors">
+                      {leadRelease.title}
+                    </h3>
+                  </Link>
                   <p className="mt-1 text-sm font-semibold text-[#43403B]">
                     {leadRelease.artistSlug ? (
                       <Link
@@ -455,40 +486,25 @@ export const HomePage: React.FC = () => {
                   {leadRelease.reviewVerdict}
                 </p>
               )}
-              <div className="mt-4 flex flex-wrap gap-3 text-[11px] font-mono uppercase tracking-[0.12em]">
-                {leadRelease.streamingLinks.spotify && (
-                  <a
-                    href={leadRelease.streamingLinks.spotify}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 border border-[#161513] px-3 py-1.5 hover:bg-[#161513] hover:text-white transition-colors"
-                  >
-                    <span>Spotify</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
-                {leadRelease.streamingLinks.appleMusic && (
-                  <a
-                    href={leadRelease.streamingLinks.appleMusic}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 border border-[#E4E0D8] px-3 py-1.5 hover:border-[#161513] transition-colors"
-                  >
-                    <span>Apple Music</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
-                {leadRelease.streamingLinks.youtube && (
-                  <a
-                    href={leadRelease.streamingLinks.youtube}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 border border-[#E4E0D8] px-3 py-1.5 hover:border-[#161513] transition-colors"
-                  >
-                    <span>YouTube</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
+              <div className="mt-4 flex flex-wrap gap-2.5 text-[11px] font-mono uppercase tracking-[0.12em]">
+                {extractValidStreamingPlatforms(leadRelease)
+                  .slice(0, 4)
+                  .map((platform, idx) => (
+                    <a
+                      key={platform.key}
+                      href={platform.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`inline-flex items-center gap-1 border px-3 py-1.5 transition-colors ${
+                        idx === 0
+                          ? 'border-[#161513] hover:bg-[#161513] hover:text-white'
+                          : 'border-[#E4E0D8] hover:border-[#161513]'
+                      }`}
+                    >
+                      <span>{platform.label}</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  ))}
               </div>
             </article>
           )}
@@ -500,55 +516,40 @@ export const HomePage: React.FC = () => {
                 key={rel.id}
                 className="bg-white border border-[#E4E0D8] p-4 flex gap-4 items-start"
               >
-                <div className="w-24 shrink-0">
+                <Link to={`/music/${rel.slug}`} className="w-24 shrink-0 block">
                   <EditorialImage
                     src={rel.coverImage}
                     alt={`${rel.title} artwork`}
                     aspectClass="aspect-square"
                   />
-                </div>
+                </Link>
                 <div className="min-w-0 flex-1">
                   <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8B1E2D] font-semibold">
                     {rel.releaseType} · {rel.country}
                   </p>
-                  <h3 className="mt-1 font-editorial text-lg font-bold leading-snug text-[#161513]">
-                    {rel.title}
-                  </h3>
+                  <Link to={`/music/${rel.slug}`} className="block mt-1 group">
+                    <h3 className="font-editorial text-lg font-bold leading-snug text-[#161513] group-hover:text-[#8B1E2D] transition-colors">
+                      {rel.title}
+                    </h3>
+                  </Link>
                   <p className="text-xs font-medium text-[#43403B] mt-0.5">{rel.artistName}</p>
                   <p className="text-[11px] font-mono text-[#5C5852] mt-1">
                     {formatEditorialDate(rel.releaseDate)}
                   </p>
                   <div className="mt-2.5 flex flex-wrap gap-2 text-[10px] font-mono uppercase tracking-[0.12em] text-[#161513]">
-                    {rel.streamingLinks.spotify && (
-                      <a
-                        href={rel.streamingLinks.spotify}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline hover:text-[#8B1E2D]"
-                      >
-                        Spotify
-                      </a>
-                    )}
-                    {rel.streamingLinks.youtube && (
-                      <a
-                        href={rel.streamingLinks.youtube}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline hover:text-[#8B1E2D]"
-                      >
-                        YouTube
-                      </a>
-                    )}
-                    {rel.streamingLinks.appleMusic && (
-                      <a
-                        href={rel.streamingLinks.appleMusic}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline hover:text-[#8B1E2D]"
-                      >
-                        Apple Music
-                      </a>
-                    )}
+                    {extractValidStreamingPlatforms(rel)
+                      .slice(0, 3)
+                      .map((platform) => (
+                        <a
+                          key={platform.key}
+                          href={platform.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline hover:text-[#8B1E2D]"
+                        >
+                          {platform.label}
+                        </a>
+                      ))}
                   </div>
                 </div>
               </article>
@@ -717,56 +718,72 @@ export const HomePage: React.FC = () => {
         />
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {upcomingEvents.map((evt) => (
-            <article
-              key={evt.id}
-              className="bg-white border border-[#E4E0D8] flex flex-col justify-between"
-            >
-              <div>
-                <EditorialImage
-                  src={evt.posterImage}
-                  alt={evt.title}
-                  aspectClass="aspect-[4/3]"
-                />
-                <div className="p-4">
-                  <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8B1E2D] font-semibold">
-                    {evt.category}
-                  </p>
-                  <h3 className="mt-1 font-editorial text-lg font-bold text-[#161513] leading-snug">
-                    {evt.title}
-                  </h3>
-                  <div className="mt-2.5 space-y-1 text-xs text-[#5C5852]">
-                    <p className="flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-[#8B1E2D] shrink-0" />
-                      <span>
-                        {formatEditorialDate(evt.date)} · {evt.time}
-                      </span>
+          {upcomingEvents.map((evt) => {
+            const ticketHref = getEffectiveTicketLink(evt);
+            return (
+              <article
+                key={evt.id}
+                className="bg-white border border-[#E4E0D8] flex flex-col justify-between"
+              >
+                <div>
+                  <Link to={`/events/${evt.slug}`} className="block">
+                    <EditorialImage
+                      src={evt.posterImage}
+                      alt={evt.title}
+                      aspectClass="aspect-[4/3]"
+                    />
+                  </Link>
+                  <div className="p-4">
+                    <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8B1E2D] font-semibold">
+                      {evt.category}
                     </p>
-                    <p className="flex items-start gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-[#8B1E2D] shrink-0 mt-0.5" />
-                      <span>
-                        {evt.venue}, {evt.city}, {evt.country}
-                      </span>
+                    <Link to={`/events/${evt.slug}`} className="block mt-1 group">
+                      <h3 className="font-editorial text-lg font-bold text-[#161513] leading-snug group-hover:text-[#8B1E2D] transition-colors">
+                        {evt.title}
+                      </h3>
+                    </Link>
+                    <div className="mt-2.5 space-y-1 text-xs text-[#5C5852]">
+                      <p className="flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-[#8B1E2D] shrink-0" />
+                        <span>
+                          {formatEditorialDate(evt.date)} · {evt.time}
+                        </span>
+                      </p>
+                      <p className="flex items-start gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-[#8B1E2D] shrink-0 mt-0.5" />
+                        <span>
+                          {evt.venue}, {evt.city}, {evt.country}
+                        </span>
+                      </p>
+                    </div>
+                    <p className="mt-2.5 text-xs text-[#5C5852] line-clamp-3 leading-relaxed">
+                      {evt.description}
                     </p>
                   </div>
-                  <p className="mt-2.5 text-xs text-[#5C5852] line-clamp-3 leading-relaxed">
-                    {evt.description}
-                  </p>
                 </div>
-              </div>
-              <div className="px-4 pb-4 pt-2 border-t border-[#E4E0D8]">
-                <a
-                  href={evt.ticketUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-[#161513] hover:text-[#8B1E2D]"
-                >
-                  <span>Registration &amp; Details</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-            </article>
-          ))}
+                <div className="px-4 pb-4 pt-2 border-t border-[#E4E0D8] flex items-center justify-between gap-2">
+                  <Link
+                    to={`/events/${evt.slug}`}
+                    className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.12em] text-[#161513] hover:text-[#8B1E2D]"
+                  >
+                    <span>Details</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </Link>
+                  {ticketHref && (
+                    <a
+                      href={ticketHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-mono uppercase tracking-[0.12em] text-[#8B1E2D] hover:underline"
+                    >
+                      <span>Tickets</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
       </section>
 
@@ -848,17 +865,16 @@ export const HomePage: React.FC = () => {
               </button>
               <div className="p-5">
                 <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#D7B36A]">
-                  {leadVideo.category} · {leadVideo.duration}
+                  {leadVideo.featured ? 'Featured Video' : leadVideo.category} · {leadVideo.duration}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveVideo(leadVideo)}
+                <Link
+                  to={`/videos/${leadVideo.slug}`}
                   className="text-left mt-1.5 block"
                 >
                   <h3 className="font-editorial text-2xl font-bold leading-snug hover:text-[#D7B36A] transition-colors">
                     {leadVideo.title}
                   </h3>
-                </button>
+                </Link>
                 <p className="mt-2 text-sm text-white/75">{leadVideo.description}</p>
               </div>
             </div>
@@ -885,15 +901,14 @@ export const HomePage: React.FC = () => {
                   <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8B1E2D] font-semibold">
                     {vid.category}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setActiveVideo(vid)}
+                  <Link
+                    to={`/videos/${vid.slug}`}
                     className="text-left mt-1 block"
                   >
                     <h3 className="font-editorial text-base font-bold leading-snug text-[#161513] group-hover:text-[#8B1E2D] transition-colors">
                       {vid.title}
                     </h3>
-                  </button>
+                  </Link>
                   <p className="mt-1 text-xs text-[#5C5852]">{vid.artistOrSubject}</p>
                 </div>
               </article>

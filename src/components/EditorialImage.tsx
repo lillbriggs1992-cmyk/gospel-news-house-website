@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface EditorialImageProps {
   src: string;
@@ -80,6 +80,10 @@ export const EditorialImage: React.FC<EditorialImageProps> = ({
   priority = false,
 }) => {
   const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [src]);
 
   const isArtwork = !src || src.startsWith('artwork:') || hasError;
   const theme = ARTWORK_THEMES[src] || {

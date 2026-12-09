@@ -42,6 +42,7 @@ export function useSupabaseCategories(): UseSupabaseCategoriesState {
   const [schemaHints, setSchemaHints] = useState<CategoriesSchemaHints>({
     activeColumn: 'is_active',
     hasShowInHeader: false,
+    imageColumn: null,
   });
   const [testedAt, setTestedAt] = useState<string | null>(null);
 

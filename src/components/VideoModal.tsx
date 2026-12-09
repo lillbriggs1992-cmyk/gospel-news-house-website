@@ -1,5 +1,6 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, X } from 'lucide-react';
 import { VideoEntry } from '../types';
 import { YouTubeEmbed } from './YouTubeEmbed';
 
@@ -42,9 +43,23 @@ export const VideoModal: React.FC<VideoModalProps> = ({ video, onClose }) => {
           </button>
         </div>
 
-        <YouTubeEmbed url={video.youtubeUrl} title={video.title} />
+        <YouTubeEmbed
+          url={video.youtubeUrl}
+          title={video.title}
+          thumbnailUrl={video.thumbnail}
+        />
 
-        <p className="text-sm text-[#5C5852] leading-relaxed">{video.description}</p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <p className="text-sm text-[#5C5852] leading-relaxed">{video.description}</p>
+          <Link
+            to={`/videos/${video.slug}`}
+            onClick={onClose}
+            className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-[0.12em] text-[#8B1E2D] hover:underline shrink-0"
+          >
+            <span>Open Full Video Page</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
       </div>
     </div>
   );

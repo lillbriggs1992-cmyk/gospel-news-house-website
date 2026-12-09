@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, ExternalLink, Pause, Play } from 'lucide-react';
 import { usePublication } from '../context/PublicationContext';
 import { formatEditorialDate } from '../services/contentRepository';
+import { extractValidStreamingPlatforms } from '../services/supabaseMusicService';
 
 const FALLBACK_BANNERS = [
   '/src/assets/images/banner_sipho_thixo_1796595835043.jpg',
@@ -13,20 +14,20 @@ const FALLBACK_BANNERS = [
 ];
 
 export const TopSongsSlideshow: React.FC = () => {
-  const { data } = usePublication();
+  const { publishedReleases } = usePublication();
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   const slides = useMemo(() => {
-    const musicReleases = data.releases.filter((r) => r.releaseType !== 'Music Review');
-    const pool = musicReleases.length >= 5 ? musicReleases : data.releases;
+    const musicReleases = publishedReleases.filter((r) => r.releaseType !== 'Music Review');
+    const pool = musicReleases.length >= 5 ? musicReleases : publishedReleases;
     const sorted = [...pool].sort((a, b) => {
       if (a.featured !== b.featured) return a.featured ? -1 : 1;
       return new Date(b.releaseDate).getTime() - new Date(a.releaseDate).getTime();
     });
     return sorted.slice(0, 5);
-  }, [data.releases]);
+  }, [publishedReleases]);
 
   const slideCount = slides.length;
   const safeIndex = slideCount > 0 ? activeIndex % slideCount : 0;
@@ -111,7 +112,9 @@ export const TopSongsSlideshow: React.FC = () => {
                       <span className="text-white/75">{slide.country}</span>
                     </div>
                     <h2 className="mt-0.5 font-editorial text-base sm:text-xl font-bold leading-snug text-[#FAF8F4] line-clamp-1">
-                      {slide.title}
+                      <Link to={`/music/${slide.slug}`} className="hover:text-[#D7B36A] transition-colors">
+                        {slide.title}
+                      </Link>
                     </h2>
                     <p className="text-[11px] sm:text-xs font-medium text-[#D7B36A] truncate">
                       {slide.artistSlug ? (
@@ -185,50 +188,30 @@ export const TopSongsSlideshow: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-            {activeSlide.streamingLinks.boomplay && (
-              <a
-                href={activeSlide.streamingLinks.boomplay}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 bg-white text-[#161513] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:bg-[#D7B36A] transition-colors whitespace-nowrap"
-              >
-                <span>Boomplay</span>
-                <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-            )}
-            {activeSlide.streamingLinks.spotify && (
-              <a
-                href={activeSlide.streamingLinks.spotify}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 border border-white/30 text-white px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap"
-              >
-                <span>Spotify</span>
-                <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-            )}
-            {activeSlide.streamingLinks.appleMusic && (
-              <a
-                href={activeSlide.streamingLinks.appleMusic}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 border border-white/30 text-white px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap"
-              >
-                <span>Apple Music</span>
-                <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-            )}
-            {activeSlide.streamingLinks.youtube && (
-              <a
-                href={activeSlide.streamingLinks.youtube}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 border border-white/30 text-white px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap"
-              >
-                <span>YouTube</span>
-                <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-            )}
+            {extractValidStreamingPlatforms(activeSlide)
+              .slice(0, 4)
+              .map((platform, idx) => (
+                <a
+                  key={platform.key}
+                  href={platform.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={
+                    idx === 0
+                      ? 'inline-flex items-center gap-1 bg-white text-[#161513] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:bg-[#D7B36A] transition-colors whitespace-nowrap'
+                      : 'inline-flex items-center gap-1 border border-white/30 text-white px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:bg-white hover:text-[#161513] transition-colors whitespace-nowrap'
+                  }
+                >
+                  <span>{platform.label}</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </a>
+              ))}
+            <Link
+              to={`/music/${activeSlide.slug}`}
+              className="inline-flex items-center gap-1 border border-[#D7B36A]/60 text-[#D7B36A] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] hover:bg-[#D7B36A] hover:text-[#161513] transition-colors whitespace-nowrap"
+            >
+              <span>Release Page</span>
+            </Link>
           </div>
         </div>
       )}

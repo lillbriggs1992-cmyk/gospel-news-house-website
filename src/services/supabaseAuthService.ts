@@ -1,12 +1,13 @@
 import type { Session, User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase, supabaseConfigError } from '../lib/supabase';
 
-export type StaffRole = 'admin' | 'editor';
+export type StaffRole = 'admin' | 'editor' | 'author';
 
 export interface StaffProfile {
   id: string;
   email?: string | null;
   fullName?: string | null;
+  authorId?: string | null;
   role: string;
   isActive: boolean;
 }
@@ -21,7 +22,7 @@ export interface ProfileVerificationResult {
 export function normalizeStaffRole(role: unknown): StaffRole | null {
   if (typeof role !== 'string') return null;
   const normalized = role.trim().toLowerCase();
-  if (normalized === 'admin' || normalized === 'editor') {
+  if (normalized === 'admin' || normalized === 'editor' || normalized === 'author') {
     return normalized;
   }
   return null;
@@ -86,6 +87,7 @@ export async function verifyStaffProfile(user: User): Promise<ProfileVerificatio
             : typeof row.name === 'string'
               ? row.name
               : null,
+      authorId: typeof row.author_id === 'string' ? row.author_id : null,
       role: rawRole || 'unknown',
       isActive,
     };
@@ -104,7 +106,7 @@ export async function verifyStaffProfile(user: User): Promise<ProfileVerificatio
         profile,
         authorized: false,
         role: null,
-        error: `Access denied for role "${profile.role}". Only admin and editor roles may access the editorial dashboard.`,
+        error: `Access denied for role "${profile.role}". Only admin, editor, and authorized author accounts may access the editorial dashboard.`,
       };
     }
 

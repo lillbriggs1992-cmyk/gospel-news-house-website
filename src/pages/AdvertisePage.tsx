@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { usePublication } from '../context/PublicationContext';
 import { NewsletterBand } from '../components/NewsletterBand';
+import { submitAdEnquiryInSupabase } from '../services/supabaseAdEnquiriesService';
 
 export const AdvertisePage: React.FC = () => {
-  const { addAdEnquiry, data } = usePublication();
+  const { data } = usePublication();
   const [companyName, setCompanyName] = useState('');
   const [contactName, setContactName] = useState('');
   const [email, setEmail] = useState('');
@@ -12,18 +13,30 @@ export const AdvertisePage: React.FC = () => {
   const [budgetRange, setBudgetRange] = useState('Single Campaign Run');
   const [message, setMessage] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!companyName.trim() || !contactName.trim() || !email.trim() || !message.trim()) return;
-    addAdEnquiry({
+    setSubmitting(true);
+    setSubmissionError(null);
+
+    const res = await submitAdEnquiryInSupabase({
       companyName: companyName.trim(),
       contactName: contactName.trim(),
-      email: email.trim(),
+      email: email.trim().toLowerCase(),
       placementInterest,
       budgetRange,
       message: message.trim(),
     });
+
+    setSubmitting(false);
+    if (!res.ok) {
+      setSubmissionError(res.error || 'Failed to submit advertising enquiry to Supabase.');
+      return;
+    }
+
     setSubmitted(true);
     setCompanyName('');
     setContactName('');
@@ -103,6 +116,12 @@ export const AdvertisePage: React.FC = () => {
               Enquiries submitted here are logged directly into the GNH Admin Commercial Desk for
               preview and response.
             </p>
+
+            {submissionError && (
+              <div role="alert" className="mt-4 p-4 bg-[#FFF5F5] border border-[#8B1E2D] text-xs text-[#8B1E2D]">
+                <strong>Error:</strong> {submissionError}
+              </div>
+            )}
 
             {submitted ? (
               <div className="mt-6 bg-[#FAF8F4] border border-[#8B1E2D] p-5 flex items-start gap-3">
@@ -214,9 +233,10 @@ export const AdvertisePage: React.FC = () => {
 
                 <button
                   type="submit"
-                  className="w-full bg-[#8B1E2D] text-white py-3 text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#6E1522] transition-colors"
+                  disabled={submitting}
+                  className="w-full bg-[#8B1E2D] text-white py-3 text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#6E1522] transition-colors disabled:opacity-50"
                 >
-                  Send Commercial Enquiry
+                  {submitting ? 'Submitting Enquiry...' : 'Send Commercial Enquiry'}
                 </button>
               </form>
             )}

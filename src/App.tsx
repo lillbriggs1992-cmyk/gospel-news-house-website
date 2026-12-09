@@ -8,10 +8,15 @@ import { HomePage } from './pages/HomePage';
 import { ArticlePage } from './pages/ArticlePage';
 import { CategoryPage } from './pages/CategoryPage';
 import { MusicPage } from './pages/MusicPage';
+import { ReleaseDetailPage } from './pages/ReleaseDetailPage';
 import { ArtistsPage } from './pages/ArtistsPage';
 import { ArtistDetailPage } from './pages/ArtistDetailPage';
+import { AuthorsPage } from './pages/AuthorsPage';
+import { AuthorDetailPage } from './pages/AuthorDetailPage';
 import { EventsPage } from './pages/EventsPage';
+import { EventDetailPage } from './pages/EventDetailPage';
 import { VideosPage } from './pages/VideosPage';
+import { VideoDetailPage } from './pages/VideoDetailPage';
 import { ChartsPage } from './pages/ChartsPage';
 import { SearchPage } from './pages/SearchPage';
 import { AdvertisePage } from './pages/AdvertisePage';
@@ -67,10 +72,15 @@ export default function App() {
             <Route path="/category/:slug" element={<CategoryPage />} />
             <Route path="/article/:slug" element={<ArticlePage />} />
             <Route path="/music" element={<MusicPage />} />
+            <Route path="/music/:slug" element={<ReleaseDetailPage />} />
             <Route path="/artists" element={<ArtistsPage />} />
             <Route path="/artists/:slug" element={<ArtistDetailPage />} />
+            <Route path="/authors" element={<AuthorsPage />} />
+            <Route path="/authors/:slug" element={<AuthorDetailPage />} />
             <Route path="/events" element={<EventsPage />} />
+            <Route path="/events/:slug" element={<EventDetailPage />} />
             <Route path="/videos" element={<VideosPage />} />
+            <Route path="/videos/:slug" element={<VideoDetailPage />} />
             <Route path="/charts" element={<ChartsPage />} />
             <Route path="/search" element={<SearchPage />} />
             <Route path="/advertise" element={<AdvertisePage />} />

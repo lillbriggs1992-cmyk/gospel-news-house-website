@@ -7,6 +7,9 @@ export interface SupabaseCategoryRecord {
   name?: string | null;
   slug?: string | null;
   description?: string | null;
+  image_url?: string | null;
+  cover_image?: string | null;
+  image?: string | null;
   is_active?: boolean | null;
   active?: boolean | null;
   status?: string | null;
@@ -25,6 +28,7 @@ export type SupabaseConnectionStatus =
 export interface CategoriesSchemaHints {
   activeColumn: 'is_active' | 'active';
   hasShowInHeader: boolean;
+  imageColumn: 'image_url' | 'cover_image' | 'image' | null;
 }
 
 export interface CategoriesConnectionResult {
@@ -40,6 +44,7 @@ export interface CategoryMutationInput {
   name: string;
   slug?: string;
   description?: string;
+  imageUrl?: string;
   isActive: boolean;
 }
 
@@ -48,7 +53,7 @@ export function detectCategoriesSchemaHints(
 ): CategoriesSchemaHints {
   const sample = rows[0];
   if (!sample) {
-    return { activeColumn: 'is_active', hasShowInHeader: false };
+    return { activeColumn: 'is_active', hasShowInHeader: false, imageColumn: null };
   }
   const activeColumn: 'is_active' | 'active' =
     'is_active' in sample
@@ -57,7 +62,15 @@ export function detectCategoriesSchemaHints(
         ? 'active'
         : 'is_active';
   const hasShowInHeader = 'show_in_header' in sample;
-  return { activeColumn, hasShowInHeader };
+  const imageColumn: CategoriesSchemaHints['imageColumn'] =
+    'image_url' in sample
+      ? 'image_url'
+      : 'cover_image' in sample
+        ? 'cover_image'
+        : 'image' in sample
+          ? 'image'
+          : null;
+  return { activeColumn, hasShowInHeader, imageColumn };
 }
 
 export function mapRowToCategoryItem(row: SupabaseCategoryRecord): CategoryItem {
@@ -67,6 +80,14 @@ export function mapRowToCategoryItem(row: SupabaseCategoryRecord): CategoryItem 
       ? row.slug.trim()
       : slugify(name) || String(row.id);
   const description = typeof row.description === 'string' ? row.description : '';
+  const imageUrl =
+    typeof row.image_url === 'string' && row.image_url.trim()
+      ? row.image_url.trim()
+      : typeof row.cover_image === 'string' && row.cover_image.trim()
+        ? row.cover_image.trim()
+        : typeof row.image === 'string' && row.image.trim()
+          ? row.image.trim()
+          : undefined;
   const isActive =
     typeof row.is_active === 'boolean'
       ? row.is_active
@@ -85,6 +106,7 @@ export function mapRowToCategoryItem(row: SupabaseCategoryRecord): CategoryItem 
     description,
     showInHeader,
     isActive,
+    imageUrl,
   };
 }
 
@@ -99,7 +121,7 @@ export async function testSupabaseCategoriesRead(): Promise<CategoriesConnection
       status: 'unconfigured',
       categories: [],
       rawRows: [],
-      schemaHints: { activeColumn: 'is_active', hasShowInHeader: false },
+      schemaHints: { activeColumn: 'is_active', hasShowInHeader: false, imageColumn: null },
       error:
         supabaseConfigError ??
         'Supabase environment variables (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY) are not configured.',
@@ -119,7 +141,7 @@ export async function testSupabaseCategoriesRead(): Promise<CategoriesConnection
         status: 'error',
         categories: [],
         rawRows: [],
-        schemaHints: { activeColumn: 'is_active', hasShowInHeader: false },
+        schemaHints: { activeColumn: 'is_active', hasShowInHeader: false, imageColumn: null },
         error: error.message || 'Failed to load categories from Supabase.',
         testedAt,
       };
@@ -144,7 +166,7 @@ export async function testSupabaseCategoriesRead(): Promise<CategoriesConnection
       status: 'error',
       categories: [],
       rawRows: [],
-      schemaHints: { activeColumn: 'is_active', hasShowInHeader: false },
+      schemaHints: { activeColumn: 'is_active', hasShowInHeader: false, imageColumn: null },
       error: message,
       testedAt,
     };
@@ -179,6 +201,12 @@ function buildCategoryPayload(
   };
   if (hints.hasShowInHeader) {
     payload.show_in_header = input.isActive;
+  }
+  const cleanImage = input.imageUrl?.trim() ?? '';
+  if (hints.imageColumn) {
+    payload[hints.imageColumn] = cleanImage || null;
+  } else if (cleanImage) {
+    payload.image_url = cleanImage;
   }
   return payload;
 }

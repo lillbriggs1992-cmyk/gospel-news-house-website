@@ -5,10 +5,41 @@ import {
   UseSupabaseCategoriesState,
 } from '../hooks/useSupabaseCategories';
 import {
+  useSupabaseAds,
+  UseSupabaseAdsState,
+} from '../hooks/useSupabaseAds';
+import {
+  useSupabaseArticles,
+  UseSupabaseArticlesState,
+} from '../hooks/useSupabaseArticles';
+import {
+  useSupabaseMusic,
+  UseSupabaseMusicState,
+} from '../hooks/useSupabaseMusic';
+import {
+  useSupabaseEvents,
+  UseSupabaseEventsState,
+} from '../hooks/useSupabaseEvents';
+import {
+  useSupabaseArtists,
+  UseSupabaseArtistsState,
+} from '../hooks/useSupabaseArtists';
+import {
+  useSupabaseAuthors,
+  UseSupabaseAuthorsState,
+} from '../hooks/useSupabaseAuthors';
+import {
+  useSupabaseVideos,
+  UseSupabaseVideosState,
+} from '../hooks/useSupabaseVideos';
+import { buildFallbackAuthorsFromArticles } from '../services/supabaseAuthorsService';
+import { isPastEvent } from '../services/supabaseEventsService';
+import {
   AdCampaign,
   AdEnquiry,
   Article,
   ArtistProfile,
+  AuthorProfile,
   CategoryItem,
   ChartEntry,
   GospelEvent,
@@ -23,7 +54,20 @@ import {
 interface PublicationContextValue {
   data: PublicationSnapshot;
   supabaseCategoriesState: UseSupabaseCategoriesState;
+  supabaseAdsState: UseSupabaseAdsState;
+  supabaseArticlesState: UseSupabaseArticlesState;
+  supabaseMusicState: UseSupabaseMusicState;
+  supabaseEventsState: UseSupabaseEventsState;
+  supabaseArtistsState: UseSupabaseArtistsState;
+  supabaseAuthorsState: UseSupabaseAuthorsState;
+  supabaseVideosState: UseSupabaseVideosState;
+  authorsDirectory: AuthorProfile[];
   publishedArticles: Article[];
+  publishedReleases: MusicRelease[];
+  publishedVideos: VideoEntry[];
+  publicEvents: GospelEvent[];
+  upcomingEvents: GospelEvent[];
+  pastEvents: GospelEvent[];
   breakingArticles: Article[];
   leadArticle: Article | undefined;
   secondaryFeatured: Article[];
@@ -68,6 +112,17 @@ function makeId(prefix: string): string {
 export const PublicationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [data, setData] = useState<PublicationSnapshot>(() => contentRepository.loadSnapshot());
   const supabaseCategoriesState = useSupabaseCategories();
+  const supabaseAdsState = useSupabaseAds();
+  const supabaseArticlesState = useSupabaseArticles(
+    supabaseCategoriesState.status === 'connected'
+      ? supabaseCategoriesState.categories
+      : [],
+  );
+  const supabaseMusicState = useSupabaseMusic();
+  const supabaseEventsState = useSupabaseEvents();
+  const supabaseArtistsState = useSupabaseArtists();
+  const supabaseAuthorsState = useSupabaseAuthors();
+  const supabaseVideosState = useSupabaseVideos();
 
   useEffect(() => {
     contentRepository.saveSnapshot(data);
@@ -79,14 +134,110 @@ export const PublicationProvider: React.FC<{ children: React.ReactNode }> = ({ c
         ...prev,
         categories: supabaseCategoriesState.categories,
       }));
+      void supabaseArticlesState.retest();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supabaseCategoriesState.status, supabaseCategoriesState.categories]);
+
+  useEffect(() => {
+    if (supabaseAdsState.status === 'connected') {
+      setData((prev) => ({
+        ...prev,
+        ads: supabaseAdsState.ads,
+      }));
+    }
+  }, [supabaseAdsState.status, supabaseAdsState.ads]);
+
+  useEffect(() => {
+    if (supabaseArticlesState.status === 'connected') {
+      setData((prev) => ({
+        ...prev,
+        articles: supabaseArticlesState.articles,
+      }));
+    }
+  }, [supabaseArticlesState.status, supabaseArticlesState.articles]);
+
+  useEffect(() => {
+    if (supabaseMusicState.status === 'connected') {
+      setData((prev) => ({
+        ...prev,
+        releases: supabaseMusicState.releases,
+      }));
+    }
+  }, [supabaseMusicState.status, supabaseMusicState.releases]);
+
+  useEffect(() => {
+    if (supabaseArtistsState.status === 'connected') {
+      setData((prev) => ({
+        ...prev,
+        artists: supabaseArtistsState.artists,
+      }));
+    }
+  }, [supabaseArtistsState.status, supabaseArtistsState.artists]);
+
+  useEffect(() => {
+    if (supabaseEventsState.status === 'connected') {
+      setData((prev) => ({
+        ...prev,
+        events: supabaseEventsState.events,
+      }));
+    }
+  }, [supabaseEventsState.status, supabaseEventsState.events]);
+
+  useEffect(() => {
+    if (supabaseVideosState.status === 'connected') {
+      setData((prev) => ({
+        ...prev,
+        videos: supabaseVideosState.videos,
+      }));
+    }
+  }, [supabaseVideosState.status, supabaseVideosState.videos]);
 
   const publishedArticles = useMemo(() => {
     return [...data.articles]
       .filter((a) => a.status === 'published')
       .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
   }, [data.articles]);
+
+  const authorsDirectory = useMemo(() => {
+    if (supabaseAuthorsState.status === 'connected') {
+      return supabaseAuthorsState.authors;
+    }
+    return buildFallbackAuthorsFromArticles(data.articles);
+  }, [supabaseAuthorsState.status, supabaseAuthorsState.authors, data.articles]);
+
+  const publishedReleases = useMemo(() => {
+    return [...data.releases]
+      .filter((r) => r.status !== 'draft')
+      .sort((a, b) => new Date(b.releaseDate).getTime() - new Date(a.releaseDate).getTime());
+  }, [data.releases]);
+
+  const publishedVideos = useMemo(() => {
+    return [...data.videos]
+      .filter((v) => v.status !== 'draft')
+      .sort(
+        (a, b) =>
+          (new Date(b.publishedAt).getTime() || 0) - (new Date(a.publishedAt).getTime() || 0),
+      );
+  }, [data.videos]);
+
+  const publicEvents = useMemo(() => {
+    return [...data.events]
+      .filter((e) => e.status !== 'draft')
+      .sort((a, b) => (new Date(a.date).getTime() || 0) - (new Date(b.date).getTime() || 0));
+  }, [data.events]);
+
+  const upcomingEvents = useMemo(() => {
+    return publicEvents
+      .filter((e) => !isPastEvent(e))
+      .sort((a, b) => (new Date(a.date).getTime() || 0) - (new Date(b.date).getTime() || 0));
+  }, [publicEvents]);
+
+  const pastEvents = useMemo(() => {
+    return publicEvents
+      .filter((e) => isPastEvent(e))
+      .sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0));
+  }, [publicEvents]);
 
   const breakingArticles = useMemo(
     () => publishedArticles.filter((a) => a.isBreaking),
@@ -110,7 +261,7 @@ export const PublicationProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [publishedArticles, leadArticle]);
 
   const topStories = useMemo(() => {
-    const flagged = publishedArticles.filter((a) => a.isTopStory);
+    const flagged = publishedArticles.filter((a) => a.isTopStory || a.isTrending);
     return flagged.length > 0 ? flagged : publishedArticles.slice(0, 5);
   }, [publishedArticles]);
 
@@ -421,7 +572,20 @@ export const PublicationProvider: React.FC<{ children: React.ReactNode }> = ({ c
     () => ({
       data,
       supabaseCategoriesState,
+      supabaseAdsState,
+      supabaseArticlesState,
+      supabaseMusicState,
+      supabaseEventsState,
+      supabaseArtistsState,
+      supabaseAuthorsState,
+      supabaseVideosState,
+      authorsDirectory,
       publishedArticles,
+      publishedReleases,
+      publishedVideos,
+      publicEvents,
+      upcomingEvents,
+      pastEvents,
       breakingArticles,
       leadArticle,
       secondaryFeatured,
@@ -455,7 +619,20 @@ export const PublicationProvider: React.FC<{ children: React.ReactNode }> = ({ c
     [
       data,
       supabaseCategoriesState,
+      supabaseAdsState,
+      supabaseArticlesState,
+      supabaseMusicState,
+      supabaseEventsState,
+      supabaseArtistsState,
+      supabaseAuthorsState,
+      supabaseVideosState,
+      authorsDirectory,
       publishedArticles,
+      publishedReleases,
+      publishedVideos,
+      publicEvents,
+      upcomingEvents,
+      pastEvents,
       breakingArticles,
       leadArticle,
       secondaryFeatured,

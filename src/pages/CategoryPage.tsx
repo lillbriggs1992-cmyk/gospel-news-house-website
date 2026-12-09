@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { usePublication } from '../context/PublicationContext';
-import { formatEditorialDate } from '../services/contentRepository';
+import { formatEditorialDate, slugify } from '../services/contentRepository';
+import { resolveAuthorForArticle } from '../services/supabaseAuthorsService';
 import { AdSlot } from '../components/AdSlot';
 import { EditorialImage } from '../components/EditorialImage';
 import { NewsletterBand } from '../components/NewsletterBand';
@@ -9,7 +10,7 @@ import { NewsletterBand } from '../components/NewsletterBand';
 export const CategoryPage: React.FC<{ forcedSlug?: string }> = ({ forcedSlug }) => {
   const params = useParams<{ slug?: string }>();
   const activeSlug = forcedSlug || params.slug || 'all';
-  const { data, publishedArticles } = usePublication();
+  const { data, authorsDirectory, publishedArticles } = usePublication();
   const [visibleCount, setVisibleCount] = useState(6);
 
   const activeCategory = data.categories.find((c) => c.slug === activeSlug);
@@ -31,15 +32,29 @@ export const CategoryPage: React.FC<{ forcedSlug?: string }> = ({ forcedSlug }) 
     <div>
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <header className="pb-6 border-b-2 border-[#161513]">
-          <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#8B1E2D]">
-            Gospel News House Desk
-          </p>
-          <h1 className="mt-2 font-editorial text-3xl sm:text-5xl font-bold text-[#161513]">
-            {pageTitle}
-          </h1>
-          <p className="mt-3 text-base text-[#5C5852] max-w-3xl leading-relaxed">
-            {pageDescription}
-          </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div>
+              <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#8B1E2D]">
+                Gospel News House Desk
+              </p>
+              <h1 className="mt-2 font-editorial text-3xl sm:text-5xl font-bold text-[#161513]">
+                {pageTitle}
+              </h1>
+              <p className="mt-3 text-base text-[#5C5852] max-w-3xl leading-relaxed">
+                {pageDescription}
+              </p>
+            </div>
+            {activeCategory?.imageUrl && !activeCategory.imageUrl.startsWith('artwork:') && (
+              <div className="w-full sm:w-52 aspect-[16/10] border border-[#E4E0D8] bg-[#ECE7DD] overflow-hidden shrink-0">
+                <img
+                  src={activeCategory.imageUrl}
+                  alt={activeCategory.name}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
+          </div>
 
           {/* Category Navigation Tabs */}
           <div className="mt-6 flex flex-wrap gap-2">
@@ -87,35 +102,61 @@ export const CategoryPage: React.FC<{ forcedSlug?: string }> = ({ forcedSlug }) 
               </div>
             ) : (
               <div className="divide-y divide-[#E4E0D8]">
-                {visibleArticles.map((article) => (
-                  <article key={article.id} className="py-6 first:pt-0 group">
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-start">
-                      <Link to={`/article/${article.slug}`} className="sm:col-span-5 block">
-                        <EditorialImage
-                          src={article.featuredImage}
-                          alt={article.title}
-                          aspectClass="aspect-[16/10]"
-                        />
-                      </Link>
-                      <div className="sm:col-span-7">
-                        <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#5C5852]">
-                          <span className="text-[#8B1E2D] font-semibold">
-                            {article.categoryName}
-                          </span>{' '}
-                          · By {article.authorName} · {formatEditorialDate(article.publishedAt)}
-                        </p>
-                        <Link to={`/article/${article.slug}`} className="block mt-1.5">
-                          <h2 className="font-editorial text-2xl font-bold text-[#161513] group-hover:text-[#8B1E2D] transition-colors leading-snug">
-                            {article.title}
-                          </h2>
+                {visibleArticles.map((article) => {
+                  const matchedAuthor = resolveAuthorForArticle(article, authorsDirectory);
+                  const authorSlug =
+                    matchedAuthor?.slug ||
+                    article.authorSlug ||
+                    slugify(article.authorName);
+                  const authorName = matchedAuthor?.name || article.authorName;
+                  const authorPhoto = matchedAuthor?.photo || article.authorImage;
+
+                  return (
+                    <article key={article.id} className="py-6 first:pt-0 group">
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-start">
+                        <Link to={`/article/${article.slug}`} className="sm:col-span-5 block">
+                          <EditorialImage
+                            src={article.featuredImage}
+                            alt={article.title}
+                            aspectClass="aspect-[16/10]"
+                          />
                         </Link>
-                        <p className="mt-2 text-sm text-[#5C5852] leading-relaxed">
-                          {article.excerpt}
-                        </p>
+                        <div className="sm:col-span-7">
+                          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#5C5852]">
+                            <span className="text-[#8B1E2D] font-semibold">
+                              {article.categoryName}
+                            </span>{' '}
+                            · {formatEditorialDate(article.publishedAt)}
+                          </p>
+                          <Link to={`/article/${article.slug}`} className="block mt-1.5">
+                            <h2 className="font-editorial text-2xl font-bold text-[#161513] group-hover:text-[#8B1E2D] transition-colors leading-snug">
+                              {article.title}
+                            </h2>
+                          </Link>
+                          <p className="mt-2 text-sm text-[#5C5852] leading-relaxed">
+                            {article.excerpt}
+                          </p>
+                          <Link
+                            to={`/authors/${authorSlug}`}
+                            className="mt-3 inline-flex items-center gap-2 text-xs text-[#5C5852] hover:text-[#8B1E2D] transition-colors"
+                          >
+                            {authorPhoto && !authorPhoto.startsWith('artwork:') && (
+                              <img
+                                src={authorPhoto}
+                                alt={authorName}
+                                referrerPolicy="no-referrer"
+                                className="w-5 h-5 object-cover border border-[#E4E0D8] shrink-0"
+                              />
+                            )}
+                            <span className="font-mono uppercase tracking-[0.1em] text-[11px]">
+                              By {authorName}
+                            </span>
+                          </Link>
+                        </div>
                       </div>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
               </div>
             )}
 

@@ -124,6 +124,11 @@ export const SiteFooter: React.FC = () => {
                 </Link>
               </li>
               <li>
+                <Link to="/authors" className="hover:text-[#8B1E2D] transition-colors">
+                  Journalists &amp; Authors
+                </Link>
+              </li>
+              <li>
                 <Link to="/contact" className="hover:text-[#8B1E2D] transition-colors">
                   Contact Us
                 </Link>

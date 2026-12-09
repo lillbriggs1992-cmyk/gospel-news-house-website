@@ -3,6 +3,7 @@ import { CheckCircle2 } from 'lucide-react';
 import { usePublication } from '../context/PublicationContext';
 import { SubmissionType } from '../types';
 import { NewsletterBand } from '../components/NewsletterBand';
+import { createSubmissionInSupabase } from '../services/supabaseSubmissionsService';
 
 const SUBMISSION_TYPES: SubmissionType[] = [
   'News Tip',
@@ -26,9 +27,28 @@ export const SubmitStoryPage: React.FC = () => {
   const [details, setDetails] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [submitting, setSubmitting] = useState(false);
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !contactName.trim() || !contactEmail.trim() || !details.trim()) return;
+    setSubmitting(true);
+    setSubmissionError(null);
+
+    const res = await createSubmissionInSupabase({
+      submissionType,
+      title: title.trim(),
+      contactName: contactName.trim(),
+      contactEmail: contactEmail.trim(),
+      organizationOrLabel: organizationOrLabel.trim() || 'Independent',
+      country: country.trim() || 'International',
+      mediaUrl: mediaUrl.trim() || undefined,
+      attachmentName: attachmentName.trim() || undefined,
+      details: details.trim(),
+    });
+
+    // Add to local context state for immediate reactive UI
     addSubmission({
       submissionType,
       title: title.trim(),
@@ -40,6 +60,13 @@ export const SubmitStoryPage: React.FC = () => {
       attachmentName: attachmentName.trim() || undefined,
       details: details.trim(),
     });
+
+    setSubmitting(false);
+    if (!res.ok && res.error && !res.error.includes('Supabase client unavailable') && !res.error.includes('relation "story_submissions" does not exist')) {
+      setSubmissionError(res.error);
+      return;
+    }
+
     setSubmitted(true);
     setTitle('');
     setMediaUrl('');
@@ -87,6 +114,12 @@ export const SubmitStoryPage: React.FC = () => {
           </div>
 
           <div className="lg:col-span-8 bg-white border border-[#E4E0D8] p-6 sm:p-8">
+            {submissionError && (
+              <div role="alert" className="mb-4 p-4 bg-[#FFF5F5] border border-[#8B1E2D] text-xs text-[#8B1E2D]">
+                <strong>Submission Error:</strong> {submissionError}
+              </div>
+            )}
+
             {submitted ? (
               <div className="bg-[#FAF8F4] border border-[#8B1E2D] p-6 flex items-start gap-3">
                 <CheckCircle2 className="w-5 h-5 text-[#8B1E2D] shrink-0 mt-0.5" />

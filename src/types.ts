@@ -1,12 +1,41 @@
-export type ArticleStatus = 'published' | 'draft' | 'scheduled';
+export type ArticleStatus = 'published' | 'draft' | 'scheduled' | 'archived';
 
 export type ArticleBlock =
   | { type: 'paragraph'; text: string }
   | { type: 'subheading'; text: string }
+  | { type: 'subheading_h3'; text: string }
   | { type: 'quote'; text: string; attribution?: string }
   | { type: 'bullet_list'; items: string[] }
+  | { type: 'ordered_list'; items: string[] }
   | { type: 'image'; url: string; caption: string }
   | { type: 'youtube'; url: string; caption?: string };
+
+export interface AuthorSocialLinks {
+  x?: string;
+  instagram?: string;
+  facebook?: string;
+  linkedin?: string;
+  youtube?: string;
+  website?: string;
+}
+
+export interface AuthorProfile {
+  id: string;
+  slug: string;
+  name: string;
+  role: string;
+  bio: string;
+  country: string;
+  photo?: string;
+  profileId?: string;
+  userId?: string;
+  socialLinks?: AuthorSocialLinks;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type ArticleAuthorOption = AuthorProfile;
 
 export interface Article {
   id: string;
@@ -14,11 +43,17 @@ export interface Article {
   title: string;
   subtitle: string;
   excerpt: string;
+  contentHtml?: string;
+  categoryId?: string;
   categorySlug: string;
   categoryName: string;
+  authorId?: string;
+  authorSlug?: string;
+  authorUserId?: string;
   authorName: string;
   authorRole: string;
   authorBio: string;
+  authorImage?: string;
   publishedAt: string;
   updatedAt?: string;
   readTimeMinutes: number;
@@ -32,6 +67,10 @@ export interface Article {
   isFeaturedLead: boolean;
   isFeaturedSecondary: boolean;
   isTopStory: boolean;
+  isTrending?: boolean;
+  viewCount?: number;
+  seoTitle?: string;
+  seoDescription?: string;
   relatedArtistSlugs?: string[];
   sampleReadScore: number;
 }
@@ -43,6 +82,7 @@ export interface CategoryItem {
   description: string;
   showInHeader?: boolean;
   isActive?: boolean;
+  imageUrl?: string;
 }
 
 export type ReleaseType =
@@ -53,10 +93,18 @@ export type ReleaseType =
   | 'Collaboration'
   | 'Music Review';
 
+export interface StreamingPlatformLink {
+  label: string;
+  url: string;
+}
+
+export type ReleaseStatus = 'draft' | 'published';
+
 export interface MusicRelease {
   id: string;
   slug: string;
   title: string;
+  artistId?: string;
   artistName: string;
   artistSlug?: string;
   releaseType: ReleaseType;
@@ -71,11 +119,16 @@ export interface MusicRelease {
   streamingLinks: {
     spotify?: string;
     appleMusic?: string;
+    youtubeMusic?: string;
     youtube?: string;
     audiomack?: string;
     boomplay?: string;
+    other?: StreamingPlatformLink[];
   };
+  status?: ReleaseStatus;
   featured: boolean;
+  publishedAt?: string;
+  createdAt?: string;
 }
 
 export type ArtistRegion =
@@ -94,18 +147,24 @@ export interface ArtistProfile {
   region: ArtistRegion;
   genres: string[];
   photo: string;
+  coverImage?: string;
   shortBio: string;
   fullBio: string[];
   ministryOrLabel: string;
   socialLinks: {
     instagram?: string;
+    facebook?: string;
     youtube?: string;
-    spotify?: string;
+    tiktok?: string;
     x?: string;
+    spotify?: string;
     website?: string;
   };
   featuredSpotlight: boolean;
+  verified?: boolean;
 }
+
+export type EventStatus = 'draft' | 'published' | 'cancelled' | 'completed';
 
 export interface GospelEvent {
   id: string;
@@ -113,6 +172,7 @@ export interface GospelEvent {
   title: string;
   category: 'Concert' | 'Worship Night' | 'Conference' | 'Festival';
   date: string;
+  endDate?: string;
   time: string;
   venue: string;
   city: string;
@@ -120,7 +180,13 @@ export interface GospelEvent {
   posterImage: string;
   description: string;
   ticketUrl: string;
+  registrationUrl?: string;
+  organizer?: string;
+  admission?: string;
+  status?: EventStatus;
   featured: boolean;
+  publishedAt?: string;
+  createdAt?: string;
 }
 
 export type VideoCategory =
@@ -128,20 +194,33 @@ export type VideoCategory =
   | 'Interview'
   | 'Live Performance'
   | 'Behind the Scenes'
-  | 'Event Highlight';
+  | 'Event Highlight'
+  | (string & {});
+
+export type VideoStatus = 'draft' | 'published';
+
+export type VideoPlatform = 'youtube' | 'vimeo' | 'external';
 
 export interface VideoEntry {
   id: string;
   slug: string;
   title: string;
   category: VideoCategory;
+  categoryId?: string;
+  categorySlug?: string;
+  videoType?: string;
+  platform?: VideoPlatform;
+  artistId?: string;
+  artistSlug?: string;
   artistOrSubject: string;
   publishedAt: string;
   duration: string;
   thumbnail: string;
   youtubeUrl: string;
   description: string;
+  status?: VideoStatus;
   featured: boolean;
+  createdAt?: string;
 }
 
 export type ChartCategoryKey =
@@ -172,12 +251,18 @@ export interface AdCampaign {
   id: string;
   name: string;
   advertiser: string;
+  advertiserEmail?: string;
   slot: AdSlotLocation;
   headline: string;
   copy: string;
   ctaLabel: string;
   targetUrl: string;
   imageUrl?: string;
+  startDate?: string;
+  endDate?: string;
+  impressions?: number;
+  clicks?: number;
+  status?: string;
   active: boolean;
 }
 
@@ -200,7 +285,7 @@ export interface StorySubmission {
   details: string;
   mediaUrl?: string;
   attachmentName?: string;
-  status: 'Pending Review' | 'Under Consideration' | 'Archived';
+  status: 'Pending Review' | 'Under Consideration' | 'Approved' | 'Rejected' | 'Published';
   submittedAt: string;
 }
 
@@ -213,7 +298,7 @@ export interface AdEnquiry {
   budgetRange: string;
   message: string;
   submittedAt: string;
-  status: 'New' | 'Contacted';
+  status: 'New' | 'Under Review' | 'Approved' | 'Declined';
 }
 
 export interface NewsletterSubscriber {

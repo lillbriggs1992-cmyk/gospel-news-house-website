@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { usePublication } from '../context/PublicationContext';
-import { formatEditorialDate } from '../services/contentRepository';
+import { formatEditorialDate, slugify } from '../services/contentRepository';
+import { resolveAuthorForArticle } from '../services/supabaseAuthorsService';
 import { EditorialImage } from '../components/EditorialImage';
 import { NewsletterBand } from '../components/NewsletterBand';
 
@@ -10,7 +11,8 @@ export const SearchPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQuery = searchParams.get('q') || '';
   const [queryInput, setQueryInput] = useState(initialQuery);
-  const { data, publishedArticles } = usePublication();
+  const { data, authorsDirectory, publishedArticles, publishedReleases, publicEvents } =
+    usePublication();
 
   const activeQuery = (searchParams.get('q') || '').trim().toLowerCase();
 
@@ -23,6 +25,7 @@ export const SearchPage: React.FC = () => {
     if (!activeQuery) {
       return {
         articles: publishedArticles.slice(0, 4),
+        authors: [],
         artists: [],
         releases: [],
         events: [],
@@ -39,29 +42,38 @@ export const SearchPage: React.FC = () => {
           a.authorName.toLowerCase().includes(activeQuery) ||
           a.tags.some((t) => t.toLowerCase().includes(activeQuery)),
       ),
+      authors: authorsDirectory.filter(
+        (au) =>
+          au.isActive !== false &&
+          (au.name.toLowerCase().includes(activeQuery) ||
+            au.role.toLowerCase().includes(activeQuery) ||
+            au.country.toLowerCase().includes(activeQuery)),
+      ),
       artists: data.artists.filter(
         (ar) =>
           ar.name.toLowerCase().includes(activeQuery) ||
           ar.country.toLowerCase().includes(activeQuery) ||
           ar.genres.some((g) => g.toLowerCase().includes(activeQuery)),
       ),
-      releases: data.releases.filter(
+      releases: publishedReleases.filter(
         (r) =>
           r.title.toLowerCase().includes(activeQuery) ||
           r.artistName.toLowerCase().includes(activeQuery) ||
           r.genre.toLowerCase().includes(activeQuery),
       ),
-      events: data.events.filter(
+      events: publicEvents.filter(
         (ev) =>
           ev.title.toLowerCase().includes(activeQuery) ||
+          ev.venue.toLowerCase().includes(activeQuery) ||
           ev.city.toLowerCase().includes(activeQuery) ||
           ev.country.toLowerCase().includes(activeQuery),
       ),
     };
-  }, [activeQuery, publishedArticles, data.artists, data.releases, data.events]);
+  }, [activeQuery, authorsDirectory, publishedArticles, publishedReleases, publicEvents, data.artists]);
 
   const totalMatches =
     results.articles.length +
+    results.authors.length +
     results.artists.length +
     results.releases.length +
     results.events.length;
@@ -112,28 +124,42 @@ export const SearchPage: React.FC = () => {
               <p className="mt-4 text-sm text-[#5C5852]">No matching articles found.</p>
             ) : (
               <div className="mt-4 divide-y divide-[#E4E0D8]">
-                {results.articles.map((art) => (
-                  <article key={art.id} className="py-5 grid grid-cols-1 sm:grid-cols-12 gap-5">
-                    <Link to={`/article/${art.slug}`} className="sm:col-span-3 block">
-                      <EditorialImage
-                        src={art.featuredImage}
-                        alt={art.title}
-                        aspectClass="aspect-[16/10]"
-                      />
-                    </Link>
-                    <div className="sm:col-span-9">
-                      <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#8B1E2D] font-semibold">
-                        {art.categoryName} · {formatEditorialDate(art.publishedAt)}
-                      </p>
-                      <Link to={`/article/${art.slug}`} className="block mt-1">
-                        <h3 className="font-editorial text-xl font-bold text-[#161513] hover:text-[#8B1E2D]">
-                          {art.title}
-                        </h3>
+                {results.articles.map((art) => {
+                  const matchedAuthor = resolveAuthorForArticle(art, authorsDirectory);
+                  const authorSlug =
+                    matchedAuthor?.slug || art.authorSlug || slugify(art.authorName);
+                  const authorName = matchedAuthor?.name || art.authorName;
+
+                  return (
+                    <article key={art.id} className="py-5 grid grid-cols-1 sm:grid-cols-12 gap-5">
+                      <Link to={`/article/${art.slug}`} className="sm:col-span-3 block">
+                        <EditorialImage
+                          src={art.featuredImage}
+                          alt={art.title}
+                          aspectClass="aspect-[16/10]"
+                        />
                       </Link>
-                      <p className="mt-1.5 text-sm text-[#5C5852] line-clamp-2">{art.excerpt}</p>
-                    </div>
-                  </article>
-                ))}
+                      <div className="sm:col-span-9">
+                        <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#8B1E2D] font-semibold">
+                          {art.categoryName} ·{' '}
+                          <Link
+                            to={`/authors/${authorSlug}`}
+                            className="text-[#5C5852] hover:text-[#8B1E2D] underline underline-offset-2 decoration-[#E4E0D8]"
+                          >
+                            By {authorName}
+                          </Link>{' '}
+                          · {formatEditorialDate(art.publishedAt)}
+                        </p>
+                        <Link to={`/article/${art.slug}`} className="block mt-1">
+                          <h3 className="font-editorial text-xl font-bold text-[#161513] hover:text-[#8B1E2D]">
+                            {art.title}
+                          </h3>
+                        </Link>
+                        <p className="mt-1.5 text-sm text-[#5C5852] line-clamp-2">{art.excerpt}</p>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -169,7 +195,7 @@ export const SearchPage: React.FC = () => {
                   {results.releases.map((rel) => (
                     <Link
                       key={rel.id}
-                      to="/music"
+                      to={`/music/${rel.slug}`}
                       className="block bg-white border border-[#E4E0D8] p-4 hover:border-[#8B1E2D]"
                     >
                       <p className="font-editorial text-lg font-bold text-[#161513]">{rel.title}</p>
@@ -179,6 +205,57 @@ export const SearchPage: React.FC = () => {
                     </Link>
                   ))}
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* Journalists & Authors */}
+          {activeQuery && results.authors.length > 0 && (
+            <div>
+              <h2 className="font-editorial text-xl font-bold text-[#161513] pb-2 border-b border-[#E4E0D8]">
+                Journalists &amp; Authors ({results.authors.length})
+              </h2>
+              <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                {results.authors.map((au) => (
+                  <Link
+                    key={au.id}
+                    to={`/authors/${au.slug}`}
+                    className="block bg-white border border-[#E4E0D8] p-4 hover:border-[#8B1E2D]"
+                  >
+                    <p className="font-editorial text-lg font-bold text-[#161513]">{au.name}</p>
+                    <p className="text-xs text-[#5C5852]">
+                      {au.role} · {au.country}
+                    </p>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Events */}
+          {activeQuery && results.events.length > 0 && (
+            <div>
+              <h2 className="font-editorial text-xl font-bold text-[#161513] pb-2 border-b border-[#E4E0D8]">
+                Gospel Events ({results.events.length})
+              </h2>
+              <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                {results.events.map((ev) => (
+                  <Link
+                    key={ev.id}
+                    to={`/events/${ev.slug}`}
+                    className="block bg-white border border-[#E4E0D8] p-4 hover:border-[#8B1E2D]"
+                  >
+                    <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8B1E2D] font-semibold">
+                      {ev.category} · {formatEditorialDate(ev.date)}
+                    </p>
+                    <p className="mt-1 font-editorial text-lg font-bold text-[#161513]">
+                      {ev.title}
+                    </p>
+                    <p className="text-xs text-[#5C5852]">
+                      {ev.venue}, {ev.city}, {ev.country}
+                    </p>
+                  </Link>
+                ))}
               </div>
             </div>
           )}

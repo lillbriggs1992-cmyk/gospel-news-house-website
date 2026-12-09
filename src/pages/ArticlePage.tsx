@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, Copy, Share2 } from 'lucide-react';
 import { usePublication } from '../context/PublicationContext';
-import { formatEditorialDate } from '../services/contentRepository';
+import { formatEditorialDate, slugify } from '../services/contentRepository';
+import { resolveAuthorForArticle } from '../services/supabaseAuthorsService';
+import { parseCleanHtmlToBlocks } from '../utils/articleContent';
 import { AdSlot } from '../components/AdSlot';
 import { EditorialImage } from '../components/EditorialImage';
 import { NewsletterBand } from '../components/NewsletterBand';
@@ -11,11 +13,73 @@ import { YouTubeEmbed } from '../components/YouTubeEmbed';
 
 export const ArticlePage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
-  const { publishedArticles, data } = usePublication();
+  const { publishedArticles, data, authorsDirectory, supabaseArticlesState } = usePublication();
   const [copied, setCopied] = useState(false);
 
   const articleIndex = publishedArticles.findIndex((a) => a.slug === slug);
   const article = articleIndex >= 0 ? publishedArticles[articleIndex] : undefined;
+
+  const matchedAuthor = useMemo(
+    () => (article ? resolveAuthorForArticle(article, authorsDirectory) : undefined),
+    [article, authorsDirectory],
+  );
+  const resolvedAuthorName = matchedAuthor?.name || article?.authorName || 'GNH Editorial Desk';
+  const resolvedAuthorRole = matchedAuthor?.role || article?.authorRole || 'Staff Correspondent';
+  const resolvedAuthorBio = matchedAuthor?.bio || article?.authorBio || '';
+  const resolvedAuthorPhoto = matchedAuthor?.photo || article?.authorImage;
+  const resolvedAuthorSlug =
+    matchedAuthor?.slug ||
+    article?.authorSlug ||
+    slugify(resolvedAuthorName) ||
+    'editorial-desk';
+
+  const renderedBlocks = useMemo(() => {
+    if (!article) return [];
+    if (article.blocks && article.blocks.length > 0) return article.blocks;
+    if (article.contentHtml) return parseCleanHtmlToBlocks(article.contentHtml);
+    return [];
+  }, [article]);
+
+  useEffect(() => {
+    if (!article) return;
+    void supabaseArticlesState.recordArticleView(article);
+    // Record at most once per viewed article ID
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [article?.id]);
+
+  useEffect(() => {
+    if (!article) return;
+    const prevTitle = document.title;
+    const seoTitle = `${article.seoTitle || article.title} | Gospel News House`;
+    const seoDescription = article.seoDescription || article.excerpt || article.subtitle;
+
+    document.title = seoTitle;
+
+    const metaDesc = document.querySelector('meta[name="description"]');
+    const prevDesc = metaDesc?.getAttribute('content') ?? null;
+    if (metaDesc && seoDescription) {
+      metaDesc.setAttribute('content', seoDescription);
+    }
+
+    const ogTitle = document.querySelector('meta[property="og:title"]');
+    const prevOgTitle = ogTitle?.getAttribute('content') ?? null;
+    if (ogTitle) {
+      ogTitle.setAttribute('content', seoTitle);
+    }
+
+    const ogDesc = document.querySelector('meta[property="og:description"]');
+    const prevOgDesc = ogDesc?.getAttribute('content') ?? null;
+    if (ogDesc && seoDescription) {
+      ogDesc.setAttribute('content', seoDescription);
+    }
+
+    return () => {
+      document.title = prevTitle;
+      if (metaDesc && prevDesc !== null) metaDesc.setAttribute('content', prevDesc);
+      if (ogTitle && prevOgTitle !== null) ogTitle.setAttribute('content', prevOgTitle);
+      if (ogDesc && prevOgDesc !== null) ogDesc.setAttribute('content', prevOgDesc);
+    };
+  }, [article]);
 
   const previousArticle =
     articleIndex >= 0 && articleIndex + 1 < publishedArticles.length
@@ -75,7 +139,7 @@ export const ArticlePage: React.FC = () => {
   const shareUrl = typeof window !== 'undefined' ? window.location.href : '';
   const encodedUrl = encodeURIComponent(shareUrl);
   const encodedTitle = encodeURIComponent(article.title);
-  const splitAfterBlock = Math.max(1, Math.floor(article.blocks.length / 2));
+  const splitAfterBlock = Math.max(1, Math.floor(renderedBlocks.length / 2));
 
   return (
     <div>
@@ -91,6 +155,12 @@ export const ArticlePage: React.FC = () => {
             </Link>
             <span>·</span>
             <span>{article.readTimeMinutes} min read</span>
+            {(article.viewCount ?? 0) > 0 && (
+              <>
+                <span>·</span>
+                <span>{article.viewCount} views</span>
+              </>
+            )}
           </div>
 
           <h1 className="mt-3 font-editorial text-3xl sm:text-5xl font-bold leading-[1.1] tracking-tight text-[#161513] headline-balance">
@@ -105,15 +175,40 @@ export const ArticlePage: React.FC = () => {
 
           {/* Author & Dates Row */}
           <div className="mt-6 pt-5 border-t border-b border-[#E4E0D8] py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-semibold text-[#161513]">
-                By {article.authorName}{' '}
-                <span className="font-normal text-[#5C5852]">— {article.authorRole}</span>
-              </p>
-              <p className="mt-1 text-xs font-mono text-[#5C5852]">
-                Published {formatEditorialDate(article.publishedAt)}
-                {article.updatedAt ? ` · Updated ${formatEditorialDate(article.updatedAt)}` : ''}
-              </p>
+            <div className="flex items-center gap-3">
+              <Link
+                to={`/authors/${resolvedAuthorSlug}`}
+                className="w-10 h-10 overflow-hidden border border-[#E4E0D8] bg-[#ECE7DD] shrink-0 flex items-center justify-center hover:border-[#8B1E2D] transition-colors"
+              >
+                {resolvedAuthorPhoto && !resolvedAuthorPhoto.startsWith('artwork:') ? (
+                  <img
+                    src={resolvedAuthorPhoto}
+                    alt={resolvedAuthorName}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="font-editorial text-sm font-bold text-[#5C5852]">
+                    {resolvedAuthorName.slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+              </Link>
+              <div>
+                <p className="text-sm font-semibold text-[#161513]">
+                  By{' '}
+                  <Link
+                    to={`/authors/${resolvedAuthorSlug}`}
+                    className="hover:text-[#8B1E2D] underline underline-offset-4 decoration-[#E4E0D8]"
+                  >
+                    {resolvedAuthorName}
+                  </Link>{' '}
+                  <span className="font-normal text-[#5C5852]">— {resolvedAuthorRole}</span>
+                </p>
+                <p className="mt-1 text-xs font-mono text-[#5C5852]">
+                  Published {formatEditorialDate(article.publishedAt)}
+                  {article.updatedAt ? ` · Updated ${formatEditorialDate(article.updatedAt)}` : ''}
+                </p>
+              </div>
             </div>
 
             {/* Social Sharing */}
@@ -171,7 +266,7 @@ export const ArticlePage: React.FC = () => {
 
             {/* Article Body Blocks */}
             <div className="mt-8 space-y-6 text-base sm:text-[17px] leading-[1.75] text-[#22201D]">
-              {article.blocks.map((block, index) => (
+              {renderedBlocks.map((block, index) => (
                 <React.Fragment key={index}>
                   {index === splitAfterBlock && (
                     <div className="my-8">
@@ -187,14 +282,20 @@ export const ArticlePage: React.FC = () => {
 
                   {block.type === 'subheading' && (
                     <h2 className="pt-4 font-editorial text-2xl sm:text-3xl font-bold text-[#161513] leading-snug">
-                      {block.text}
+                      <RichText text={block.text} />
                     </h2>
+                  )}
+
+                  {block.type === 'subheading_h3' && (
+                    <h3 className="pt-3 font-editorial text-xl sm:text-2xl font-bold text-[#161513] leading-snug">
+                      <RichText text={block.text} />
+                    </h3>
                   )}
 
                   {block.type === 'quote' && (
                     <blockquote className="my-6 bg-white border-t-2 border-b border-[#8B1E2D] border-b-[#E4E0D8] px-6 py-5">
                       <p className="font-editorial text-xl sm:text-2xl italic text-[#161513] leading-relaxed">
-                        “{block.text}”
+                        “<RichText text={block.text} />”
                       </p>
                       {block.attribution && (
                         <footer className="mt-2 text-xs font-mono uppercase tracking-[0.14em] text-[#5C5852]">
@@ -212,6 +313,16 @@ export const ArticlePage: React.FC = () => {
                         </li>
                       ))}
                     </ul>
+                  )}
+
+                  {block.type === 'ordered_list' && (
+                    <ol className="space-y-2.5 pl-6 list-decimal marker:text-[#8B1E2D] marker:font-mono">
+                      {block.items.map((item, i) => (
+                        <li key={i}>
+                          <RichText text={item} />
+                        </li>
+                      ))}
+                    </ol>
                   )}
 
                   {block.type === 'image' && (
@@ -255,15 +366,49 @@ export const ArticlePage: React.FC = () => {
             )}
 
             {/* Author Box */}
-            <section className="mt-8 bg-white border border-[#E4E0D8] p-6">
-              <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#8B1E2D]">
-                About the Writer
-              </p>
-              <h3 className="mt-1 font-editorial text-xl font-bold text-[#161513]">
-                {article.authorName}
-              </h3>
-              <p className="text-xs font-mono text-[#5C5852]">{article.authorRole}</p>
-              <p className="mt-2.5 text-sm text-[#5C5852] leading-relaxed">{article.authorBio}</p>
+            <section className="mt-8 bg-white border border-[#E4E0D8] p-6 flex items-start gap-4">
+              <Link
+                to={`/authors/${resolvedAuthorSlug}`}
+                className="w-14 h-14 overflow-hidden border border-[#E4E0D8] bg-[#ECE7DD] shrink-0 flex items-center justify-center hover:border-[#8B1E2D] transition-colors"
+              >
+                {resolvedAuthorPhoto && !resolvedAuthorPhoto.startsWith('artwork:') ? (
+                  <img
+                    src={resolvedAuthorPhoto}
+                    alt={resolvedAuthorName}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="font-editorial text-xl font-bold text-[#5C5852]">
+                    {resolvedAuthorName.slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+              </Link>
+              <div className="min-w-0">
+                <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#8B1E2D]">
+                  About the Writer
+                </p>
+                <h3 className="mt-1 font-editorial text-xl font-bold text-[#161513]">
+                  <Link
+                    to={`/authors/${resolvedAuthorSlug}`}
+                    className="hover:text-[#8B1E2D] transition-colors"
+                  >
+                    {resolvedAuthorName}
+                  </Link>
+                </h3>
+                <p className="text-xs font-mono text-[#5C5852]">
+                  {resolvedAuthorRole}
+                  {matchedAuthor?.country ? ` · ${matchedAuthor.country}` : ''}
+                </p>
+                <p className="mt-2.5 text-sm text-[#5C5852] leading-relaxed">{resolvedAuthorBio}</p>
+                <Link
+                  to={`/authors/${resolvedAuthorSlug}`}
+                  className="mt-3 inline-flex items-center gap-1 text-[11px] font-mono uppercase tracking-[0.12em] text-[#8B1E2D] hover:underline"
+                >
+                  <span>View Author Profile &amp; Articles</span>
+                  <ArrowRight className="w-3 h-3" />
+                </Link>
+              </div>
             </section>
 
             {/* Previous / Next Navigation */}
@@ -331,7 +476,12 @@ export const ArticlePage: React.FC = () => {
             {moreFromAuthor.length > 0 && (
               <div className="bg-white border border-[#E4E0D8] p-5">
                 <h3 className="font-editorial text-lg font-bold text-[#161513] pb-2 border-b border-[#161513]">
-                  More From {article.authorName}
+                  <Link
+                    to={`/authors/${resolvedAuthorSlug}`}
+                    className="hover:text-[#8B1E2D] transition-colors"
+                  >
+                    More From {resolvedAuthorName}
+                  </Link>
                 </h3>
                 <ul className="mt-3 divide-y divide-[#E4E0D8]">
                   {moreFromAuthor.map((story) => (
