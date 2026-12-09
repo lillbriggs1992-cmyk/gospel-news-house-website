@@ -5,11 +5,19 @@ import { StaffRole, verifyStaffProfile } from './supabaseAuthService';
 import { SupabaseConnectionStatus } from './supabaseCategoriesService';
 import { deleteMediaImageByUrl } from './supabaseStorageService';
 
+export interface SupabaseProfileRecord {
+  id: string;
+  full_name?: string | null;
+  email?: string | null;
+  avatar_url?: string | null;
+  role?: string | null;
+  created_at?: string | null;
+}
+
 export interface SupabaseAuthorRecord {
   id: string;
   name?: string | null;
   full_name?: string | null;
-  display_name?: string | null;
   slug?: string | null;
   role?: string | null;
   title?: string | null;
@@ -25,6 +33,7 @@ export interface SupabaseAuthorRecord {
   photo?: string | null;
   profile_id?: string | null;
   user_id?: string | null;
+  profile?: SupabaseProfileRecord | SupabaseProfileRecord[] | null;
   social_links?: unknown;
   x?: string | null;
   x_url?: string | null;
@@ -50,7 +59,9 @@ export interface StaffProfileOption {
   id: string;
   email: string;
   fullName: string;
+  avatarUrl?: string;
   role: StaffRole | string;
+  createdAt?: string;
   isActive: boolean;
   authorId?: string | null;
 }
@@ -58,7 +69,7 @@ export interface StaffProfileOption {
 export interface AuthorsSchemaHints {
   detectedFromRows: boolean;
   columns: string[];
-  nameColumn: 'name' | 'full_name' | 'display_name';
+  nameColumn: 'name' | 'full_name';
   slugColumn: 'slug' | null;
   roleColumn: 'role' | 'title' | 'bureau' | null;
   bioColumn: 'bio' | 'biography' | 'short_bio' | 'description' | null;
@@ -106,6 +117,9 @@ const DEFAULT_AUTHORS_HINTS: AuthorsSchemaHints = {
   isActiveColumn: 'is_active',
   updatedAtColumn: 'updated_at',
 };
+
+const PROFILE_SELECT_COLUMNS = 'id, full_name, email, avatar_url, role, created_at';
+const AUTHORS_WITH_PROFILE_SELECT = `*, profile:profiles!profile_id(${PROFILE_SELECT_COLUMNS})`;
 
 function firstString(...values: unknown[]): string {
   for (const val of values) {
@@ -156,9 +170,35 @@ function parseSocialLinksObject(raw: unknown): Record<string, unknown> {
   return {};
 }
 
-export function mapRowToAuthorProfile(row: Record<string, unknown>): AuthorProfile {
+function extractEmbeddedProfile(raw: unknown): SupabaseProfileRecord | null {
+  if (!raw) return null;
+  if (Array.isArray(raw)) {
+    const first = raw[0];
+    if (first && typeof first === 'object' && 'id' in first) {
+      return first as SupabaseProfileRecord;
+    }
+    return null;
+  }
+  if (typeof raw === 'object' && 'id' in raw) {
+    return raw as SupabaseProfileRecord;
+  }
+  return null;
+}
+
+export function mapRowToAuthorProfile(
+  row: Record<string, unknown>,
+  profilesById?: Map<string, SupabaseProfileRecord>,
+): AuthorProfile {
+  const profileId = firstString(row.profile_id, row.user_id) || undefined;
+  const embeddedProfile = extractEmbeddedProfile(row.profile);
+  const linkedProfile =
+    embeddedProfile ?? (profileId && profilesById ? profilesById.get(profileId) ?? null : null);
+
+  const profileFullName = firstString(linkedProfile?.full_name);
+  const profileAvatar = sanitizeAuthorUrl(firstString(linkedProfile?.avatar_url));
+
   const name =
-    firstString(row.name, row.full_name, row.display_name) || 'GNH Correspondent';
+    firstString(row.name, row.full_name, profileFullName) || 'GNH Correspondent';
   const rawSlug = firstString(row.slug);
   const slug = rawSlug || slugify(name) || String(row.id ?? 'author');
   const socialRaw = parseSocialLinksObject(row.social_links);
@@ -173,15 +213,12 @@ export function mapRowToAuthorProfile(row: Record<string, unknown>): AuthorProfi
     return undefined;
   };
 
+  const rawPhotoCandidate = firstString(row.photo_url, row.avatar_url, row.image_url, row.photo);
   const photo =
-    sanitizeAuthorUrl(
-      firstString(row.photo_url, row.avatar_url, row.image_url, row.photo),
-    ) ||
-    (firstString(row.photo_url, row.avatar_url, row.image_url, row.photo).startsWith('/')
-      ? firstString(row.photo_url, row.avatar_url, row.image_url, row.photo)
-      : undefined);
+    sanitizeAuthorUrl(rawPhotoCandidate) ||
+    (rawPhotoCandidate.startsWith('/') ? rawPhotoCandidate : undefined) ||
+    profileAvatar;
 
-  const profileId = firstString(row.profile_id, row.user_id) || undefined;
   const isActiveRaw = row.is_active ?? row.active;
   const isActive = typeof isActiveRaw === 'boolean' ? isActiveRaw : true;
 
@@ -216,20 +253,16 @@ export function detectAuthorsSchemaHints(rows: SupabaseAuthorRecord[]): AuthorsS
 
   const columnSet = new Set<string>();
   for (const row of rows) {
-    Object.keys(row).forEach((key) => columnSet.add(key));
+    Object.keys(row).forEach((key) => {
+      if (key !== 'profile') columnSet.add(key);
+    });
   }
   const has = (col: string) => columnSet.has(col);
 
   return {
     detectedFromRows: true,
     columns: Array.from(columnSet).sort(),
-    nameColumn: has('name')
-      ? 'name'
-      : has('full_name')
-        ? 'full_name'
-        : has('display_name')
-          ? 'display_name'
-          : 'name',
+    nameColumn: has('name') ? 'name' : has('full_name') ? 'full_name' : 'name',
     slugColumn: has('slug') ? 'slug' : null,
     roleColumn: has('role')
       ? 'role'
@@ -470,8 +503,6 @@ async function executeAuthorWriteWithFallback(
 
       if (missingCol === 'name' && !('full_name' in payload)) {
         payload.full_name = removedValue;
-      } else if (missingCol === 'full_name' && !('display_name' in payload)) {
-        payload.display_name = removedValue;
       } else if (missingCol === 'photo_url' && !('avatar_url' in payload)) {
         payload.avatar_url = removedValue;
       } else if (missingCol === 'avatar_url' && !('image_url' in payload)) {
@@ -574,58 +605,134 @@ export async function testAndFetchAuthorsAndProfiles(): Promise<AuthorsConnectio
   }
 
   try {
-    const [authorsRes, sessionRes] = await Promise.all([
-      supabase.from('authors').select('*').limit(200),
-      supabase.auth.getSession(),
-    ]);
+    const sessionRes = await supabase.auth.getSession();
+    const currentUser = sessionRes.data.session?.user ?? null;
 
-    if (authorsRes.error) {
+    let authorsData: SupabaseAuthorRecord[] = [];
+    let authorsError: { message?: string } | null = null;
+    const schemaWarnings: string[] = [];
+
+    if (currentUser) {
+      // Authenticated session: attempt PostgREST foreign-key join via authors.profile_id -> profiles.id
+      const joinedRes = await supabase
+        .from('authors')
+        .select(AUTHORS_WITH_PROFILE_SELECT)
+        .limit(200);
+
+      if (joinedRes.error) {
+        const plainRes = await supabase.from('authors').select('*').limit(200);
+        if (plainRes.error) {
+          authorsError = plainRes.error;
+        } else {
+          authorsData = Array.isArray(plainRes.data)
+            ? (plainRes.data as SupabaseAuthorRecord[])
+            : [];
+          schemaWarnings.push(
+            `Embedded join between public.authors.profile_id and public.profiles.id returned: ${joinedRes.error.message}. Using direct query fallback.`,
+          );
+        }
+      } else {
+        authorsData = Array.isArray(joinedRes.data)
+          ? (joinedRes.data as SupabaseAuthorRecord[])
+          : [];
+      }
+    } else {
+      // Unauthenticated public visitor: never query private public.profiles
+      const publicRes = await supabase.from('authors').select('*').limit(200);
+      if (publicRes.error) {
+        authorsError = publicRes.error;
+      } else {
+        authorsData = Array.isArray(publicRes.data)
+          ? (publicRes.data as SupabaseAuthorRecord[])
+          : [];
+      }
+    }
+
+    if (authorsError) {
       return {
         status: 'error',
         authors: [],
         staffProfiles: [],
         schemaHints: { ...DEFAULT_AUTHORS_HINTS },
         schemaWarnings: [],
-        error: authorsRes.error.message || 'Failed to query public.authors.',
+        error: authorsError.message || 'Failed to query public.authors.',
         testedAt,
       };
     }
 
-    const rows = Array.isArray(authorsRes.data)
-      ? (authorsRes.data as SupabaseAuthorRecord[])
-      : [];
-    const schemaHints = detectAuthorsSchemaHints(rows);
-    const schemaWarnings = collectAuthorsSchemaWarnings(schemaHints);
-    const authors = rows
-      .map((row) => mapRowToAuthorProfile(row))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    const schemaHints = detectAuthorsSchemaHints(authorsData);
+    schemaWarnings.push(...collectAuthorsSchemaWarnings(schemaHints));
+
+    const profilesById = new Map<string, SupabaseProfileRecord>();
+    authorsData.forEach((row) => {
+      const embedded = extractEmbeddedProfile(row.profile);
+      if (embedded?.id) {
+        profilesById.set(String(embedded.id), embedded);
+      }
+    });
+
+    const authorIdByProfileId = new Map<string, string>();
+    authorsData.forEach((row) => {
+      const pid = firstString(row.profile_id, row.user_id);
+      if (pid && row.id) {
+        authorIdByProfileId.set(pid, String(row.id));
+      }
+    });
 
     let staffProfiles: StaffProfileOption[] = [];
-    // Only attempt read-only lookup of public.profiles when an authenticated session exists
-    if (sessionRes.data.session?.user) {
+    // Only query public.profiles when an authenticated session exists
+    if (currentUser) {
       const profilesRes = await supabase
         .from('profiles')
-        .select('id, email, full_name, display_name, name, role, is_active, author_id')
+        .select(PROFILE_SELECT_COLUMNS)
         .limit(200);
 
       if (!profilesRes.error && Array.isArray(profilesRes.data)) {
-        staffProfiles = (profilesRes.data as Record<string, unknown>[])
-          .map((p) => ({
-            id: String(p.id ?? ''),
-            email: firstString(p.email),
-            fullName: firstString(p.full_name, p.display_name, p.name, p.email) || 'Staff User',
-            role: firstString(p.role) || 'author',
-            isActive: typeof p.is_active === 'boolean' ? p.is_active : true,
-            authorId: typeof p.author_id === 'string' ? p.author_id : null,
-          }))
+        const profileRows = profilesRes.data as SupabaseProfileRecord[];
+        profileRows.forEach((p) => {
+          if (p.id) profilesById.set(String(p.id), p);
+        });
+
+        staffProfiles = profileRows
+          .map((p) => {
+            const id = String(p.id ?? '');
+            return {
+              id,
+              email: firstString(p.email),
+              fullName: firstString(p.full_name, p.email) || 'Staff User',
+              avatarUrl: sanitizeAuthorUrl(firstString(p.avatar_url)),
+              role: firstString(p.role) || 'author',
+              createdAt: firstString(p.created_at) || undefined,
+              isActive: true,
+              authorId: authorIdByProfileId.get(id) ?? null,
+            };
+          })
           .filter((p) => Boolean(p.id))
           .sort((a, b) => a.fullName.localeCompare(b.fullName));
+
+        // Detect if RLS restricts admins/editors to reading only their own profile row
+        const hasMissingLinkedProfile = authorsData.some((row) => {
+          const pid = firstString(row.profile_id, row.user_id);
+          return Boolean(pid && !profilesById.has(pid));
+        });
+        if (hasMissingLinkedProfile) {
+          const actorVerification = await verifyStaffProfile(currentUser);
+          if (actorVerification.role === 'admin' || actorVerification.role === 'editor') {
+            schemaWarnings.push(
+              'Some linked public.profiles rows were not visible to this editor/admin session. Check public.profiles SELECT RLS policies if administrators and editors need to read all staff profiles.',
+            );
+          }
+        }
       } else if (profilesRes.error) {
         schemaWarnings.push(
-          `Read-only lookup on public.profiles returned: ${profilesRes.error.message}. Profile linking may require editor/admin SELECT RLS on public.profiles.`,
+          `Read-only lookup on public.profiles returned: ${profilesRes.error.message}. Profile linking requires authenticated admin/editor SELECT RLS on public.profiles.`,
         );
       }
     }
+
+    const authors = authorsData
+      .map((row) => mapRowToAuthorProfile(row, profilesById))
+      .sort((a, b) => a.name.localeCompare(b.name));
 
     return {
       status: 'connected',
@@ -650,6 +757,23 @@ export async function testAndFetchAuthorsAndProfiles(): Promise<AuthorsConnectio
       testedAt,
     };
   }
+}
+
+async function fetchLinkedProfileRecord(
+  profileId: string | undefined,
+): Promise<Map<string, SupabaseProfileRecord>> {
+  const map = new Map<string, SupabaseProfileRecord>();
+  if (!supabase || !profileId?.trim()) return map;
+  const { data } = await supabase
+    .from('profiles')
+    .select(PROFILE_SELECT_COLUMNS)
+    .eq('id', profileId.trim())
+    .maybeSingle();
+  if (data && typeof (data as SupabaseProfileRecord).id === 'string') {
+    const rec = data as SupabaseProfileRecord;
+    map.set(rec.id, rec);
+  }
+  return map;
 }
 
 export async function createAuthorInSupabase(
@@ -680,9 +804,13 @@ export async function createAuthorInSupabase(
     };
   }
 
+  const profilesById = await fetchLinkedProfileRecord(
+    firstString(row.profile_id, row.user_id) || undefined,
+  );
+
   return {
     ok: true,
-    author: mapRowToAuthorProfile(row),
+    author: mapRowToAuthorProfile(row, profilesById),
     warning:
       missingColumns.length > 0
         ? `Saved author profile, though these columns were absent on public.authors: ${missingColumns.join(', ')}.`
@@ -725,7 +853,10 @@ export async function updateAuthorInSupabase(
     };
   }
 
-  const updated = mapRowToAuthorProfile(row);
+  const profilesById = await fetchLinkedProfileRecord(
+    firstString(row.profile_id, row.user_id) || undefined,
+  );
+  const updated = mapRowToAuthorProfile(row, profilesById);
 
   if (
     previousPhotoUrl &&
@@ -780,9 +911,13 @@ export async function toggleAuthorActiveInSupabase(
     };
   }
 
+  const profilesById = await fetchLinkedProfileRecord(
+    firstString(row.profile_id, row.user_id) || undefined,
+  );
+
   return {
     ok: true,
-    author: mapRowToAuthorProfile(row),
+    author: mapRowToAuthorProfile(row, profilesById),
     warning:
       missingColumns.length > 0
         ? `Missing column on public.authors: ${missingColumns.join(', ')}.`

@@ -3,64 +3,40 @@ import { AdCampaign, AdSlotLocation } from '../types';
 import { verifyStaffProfile } from './supabaseAuthService';
 import { SupabaseConnectionStatus } from './supabaseCategoriesService';
 
+export type AdStatusValue = 'pending' | 'active' | 'paused' | 'scheduled' | 'ended';
+
 export interface SupabaseAdRecord {
   id: string;
-  name?: string | null;
-  title?: string | null;
-  campaign_name?: string | null;
-  advertiser?: string | null;
-  advertiser_name?: string | null;
-  client_name?: string | null;
-  sponsor?: string | null;
-  advertiser_email?: string | null;
-  contact_email?: string | null;
-  slot?: string | null;
-  placement?: string | null;
-  location?: string | null;
-  position?: string | null;
-  headline?: string | null;
-  copy?: string | null;
-  description?: string | null;
-  body?: string | null;
-  cta_label?: string | null;
-  cta_text?: string | null;
-  button_label?: string | null;
-  target_url?: string | null;
-  destination_url?: string | null;
-  link_url?: string | null;
-  url?: string | null;
+  advertiser_name: string;
+  campaign_name: string;
   image_url?: string | null;
+  destination_url?: string | null;
+  placement: string;
   start_date?: string | null;
-  starts_at?: string | null;
   end_date?: string | null;
-  ends_at?: string | null;
-  impressions?: number | null;
-  clicks?: number | null;
-  status?: string | null;
-  is_active?: boolean | null;
-  active?: boolean | null;
+  status: string;
+  impressions?: number | string | null;
+  clicks?: number | string | null;
+  contact_email?: string | null;
+  contact_phone?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
-  [key: string]: unknown;
 }
 
 export interface AdsSchemaHints {
   columns: string[];
-  nameColumn: 'name' | 'title' | 'campaign_name' | null;
-  advertiserColumn: 'advertiser' | 'advertiser_name' | 'client_name' | 'sponsor' | null;
-  emailColumn: 'advertiser_email' | 'contact_email' | null;
-  slotColumn: 'placement' | 'slot' | 'location' | 'position';
-  headlineColumn: 'headline' | 'title' | null;
-  copyColumn: 'copy' | 'description' | 'body' | null;
-  ctaColumn: 'cta_label' | 'cta_text' | 'button_label' | null;
-  targetUrlColumn: 'target_url' | 'destination_url' | 'link_url' | 'url';
+  nameColumn: 'campaign_name';
+  advertiserColumn: 'advertiser_name';
+  emailColumn: 'contact_email';
+  phoneColumn: 'contact_phone';
+  slotColumn: 'placement';
+  targetUrlColumn: 'destination_url';
   imageColumn: 'image_url';
-  startDateColumn: 'start_date' | 'starts_at' | null;
-  endDateColumn: 'end_date' | 'ends_at' | null;
-  activeColumn: 'is_active' | 'active' | null;
-  hasStatus: boolean;
-  hasImpressions: boolean;
-  hasClicks: boolean;
+  startDateColumn: 'start_date';
+  endDateColumn: 'end_date';
+  hasStatus: true;
+  hasImpressions: true;
+  hasClicks: true;
 }
 
 export interface AdsConnectionResult {
@@ -73,14 +49,12 @@ export interface AdsConnectionResult {
 }
 
 export interface AdMutationInput {
-  name?: string;
+  name: string;
   advertiser: string;
   advertiserEmail?: string;
+  advertiserPhone?: string;
   slot: AdSlotLocation;
-  headline: string;
-  copy?: string;
-  ctaLabel?: string;
-  targetUrl: string;
+  targetUrl?: string;
   imageUrl?: string;
   startDate?: string;
   endDate?: string;
@@ -88,20 +62,33 @@ export interface AdMutationInput {
   active: boolean;
 }
 
-const DEFAULT_SCHEMA_HINTS: AdsSchemaHints = {
-  columns: [],
-  nameColumn: 'name',
-  advertiserColumn: 'advertiser',
-  emailColumn: 'advertiser_email',
+export const DEFAULT_ADS_SCHEMA_HINTS: AdsSchemaHints = {
+  columns: [
+    'id',
+    'advertiser_name',
+    'campaign_name',
+    'image_url',
+    'destination_url',
+    'placement',
+    'start_date',
+    'end_date',
+    'status',
+    'impressions',
+    'clicks',
+    'contact_email',
+    'contact_phone',
+    'created_at',
+    'updated_at',
+  ],
+  nameColumn: 'campaign_name',
+  advertiserColumn: 'advertiser_name',
+  emailColumn: 'contact_email',
+  phoneColumn: 'contact_phone',
   slotColumn: 'placement',
-  headlineColumn: 'headline',
-  copyColumn: 'copy',
-  ctaColumn: 'cta_label',
-  targetUrlColumn: 'target_url',
+  targetUrlColumn: 'destination_url',
   imageColumn: 'image_url',
   startDateColumn: 'start_date',
   endDateColumn: 'end_date',
-  activeColumn: 'is_active',
   hasStatus: true,
   hasImpressions: true,
   hasClicks: true,
@@ -113,6 +100,14 @@ export const AD_PLACEMENT_OPTIONS: { value: AdSlotLocation; label: string }[] = 
   { value: 'sidebar', label: 'Sidebar' },
   { value: 'in_article', label: 'In-article' },
   { value: 'footer', label: 'Footer' },
+];
+
+export const AD_STATUS_OPTIONS: { value: AdStatusValue; label: string }[] = [
+  { value: 'pending', label: 'Status: Pending' },
+  { value: 'active', label: 'Status: Active' },
+  { value: 'paused', label: 'Status: Paused' },
+  { value: 'scheduled', label: 'Status: Scheduled' },
+  { value: 'ended', label: 'Status: Ended' },
 ];
 
 export function formatAdPlacementLabel(slot: AdSlotLocation): string {
@@ -143,6 +138,20 @@ export function normalizeAdSlot(raw: unknown): AdSlotLocation {
   return 'header';
 }
 
+export function isValidAdTargetUrlInput(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return true;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return /^[a-z0-9][a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed);
+  }
+}
+
 export function sanitizeAdTargetUrl(raw: string | undefined | null): string {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return '/advertise';
@@ -155,12 +164,30 @@ export function sanitizeAdTargetUrl(raw: string | undefined | null): string {
       return parsed.toString();
     }
   } catch {
-    // Allow plain domain inputs only if user typed e.g. "example.com" -> normalize to https://
     if (/^[a-z0-9][a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed)) {
       return `https://${trimmed}`;
     }
   }
   return '/advertise';
+}
+
+function normalizeDestinationUrlForDb(raw: string | undefined | null): string | null {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    if (/^[a-z0-9][a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed)) {
+      return `https://${trimmed}`;
+    }
+  }
+  return null;
 }
 
 function firstNonEmptyString(...values: unknown[]): string {
@@ -185,175 +212,80 @@ function normalizeDateInputValue(raw: unknown): string | undefined {
   return undefined;
 }
 
-export function detectAdsSchemaHints(rows: SupabaseAdRecord[]): AdsSchemaHints {
-  const sample = rows[0];
-  if (!sample) {
-    return DEFAULT_SCHEMA_HINTS;
+function toTimestamptzOrNull(raw: string | undefined, endOfDay = false): string | null {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return endOfDay ? `${trimmed}T23:59:59.999Z` : `${trimmed}T00:00:00.000Z`;
   }
+  const parsed = new Date(trimmed);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toISOString();
+  }
+  return null;
+}
 
-  const columns = Object.keys(sample);
-  const has = (col: string) => col in sample;
+function toNonNegativeInt(raw: unknown): number {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
+    return Math.trunc(raw);
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    const parsed = Number(raw.trim());
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      return Math.trunc(parsed);
+    }
+  }
+  return 0;
+}
 
-  const nameColumn: AdsSchemaHints['nameColumn'] = has('name')
-    ? 'name'
-    : has('campaign_name')
-      ? 'campaign_name'
-      : has('title')
-        ? 'title'
-        : null;
+function normalizeAdStatus(raw: unknown, fallbackActive: boolean): string {
+  const cleaned = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (cleaned) return cleaned;
+  return fallbackActive ? 'active' : 'pending';
+}
 
-  const advertiserColumn: AdsSchemaHints['advertiserColumn'] = has('advertiser')
-    ? 'advertiser'
-    : has('advertiser_name')
-      ? 'advertiser_name'
-      : has('client_name')
-        ? 'client_name'
-        : has('sponsor')
-          ? 'sponsor'
-          : null;
-
-  const emailColumn: AdsSchemaHints['emailColumn'] = has('advertiser_email')
-    ? 'advertiser_email'
-    : has('contact_email')
-      ? 'contact_email'
-      : null;
-
-  const slotColumn: AdsSchemaHints['slotColumn'] = has('placement')
-    ? 'placement'
-    : has('slot')
-      ? 'slot'
-      : has('location')
-        ? 'location'
-        : has('position')
-          ? 'position'
-          : 'placement';
-
-  const headlineColumn: AdsSchemaHints['headlineColumn'] = has('headline')
-    ? 'headline'
-    : has('title') && nameColumn !== 'title'
-      ? 'title'
-      : null;
-
-  const copyColumn: AdsSchemaHints['copyColumn'] = has('copy')
-    ? 'copy'
-    : has('description')
-      ? 'description'
-      : has('body')
-        ? 'body'
-        : null;
-
-  const ctaColumn: AdsSchemaHints['ctaColumn'] = has('cta_label')
-    ? 'cta_label'
-    : has('cta_text')
-      ? 'cta_text'
-      : has('button_label')
-        ? 'button_label'
-        : null;
-
-  const targetUrlColumn: AdsSchemaHints['targetUrlColumn'] = has('target_url')
-    ? 'target_url'
-    : has('destination_url')
-      ? 'destination_url'
-      : has('link_url')
-        ? 'link_url'
-        : has('url')
-          ? 'url'
-          : 'target_url';
-
-  const startDateColumn: AdsSchemaHints['startDateColumn'] = has('start_date')
-    ? 'start_date'
-    : has('starts_at')
-      ? 'starts_at'
-      : null;
-
-  const endDateColumn: AdsSchemaHints['endDateColumn'] = has('end_date')
-    ? 'end_date'
-    : has('ends_at')
-      ? 'ends_at'
-      : null;
-
-  const activeColumn: AdsSchemaHints['activeColumn'] = has('is_active')
-    ? 'is_active'
-    : has('active')
-      ? 'active'
-      : null;
-
-  return {
-    columns,
-    nameColumn,
-    advertiserColumn,
-    emailColumn,
-    slotColumn,
-    headlineColumn,
-    copyColumn,
-    ctaColumn,
-    targetUrlColumn,
-    imageColumn: 'image_url',
-    startDateColumn,
-    endDateColumn,
-    activeColumn,
-    hasStatus: has('status'),
-    hasImpressions: has('impressions'),
-    hasClicks: has('clicks'),
-  };
+export function isAdStatusActive(status: string): boolean {
+  return ['active', 'live', 'published', 'enabled'].includes(status.trim().toLowerCase());
 }
 
 export function mapRowToAdCampaign(row: SupabaseAdRecord): AdCampaign {
-  const slot = normalizeAdSlot(
-    firstNonEmptyString(row.placement, row.slot, row.location, row.position),
-  );
-  const advertiser =
-    firstNonEmptyString(row.advertiser, row.advertiser_name, row.client_name, row.sponsor) ||
-    'GNH Sponsor';
-  const name =
-    firstNonEmptyString(row.name, row.campaign_name, row.title) ||
+  const slot = normalizeAdSlot(row.placement);
+  const advertiser = firstNonEmptyString(row.advertiser_name) || 'GNH Sponsor';
+  const campaignName =
+    firstNonEmptyString(row.campaign_name) ||
     `${formatAdPlacementLabel(slot)} — ${advertiser}`;
-  const headline =
-    firstNonEmptyString(row.headline, row.title, row.name, row.campaign_name) || name;
-  const copy = firstNonEmptyString(row.copy, row.description, row.body);
-  const ctaLabel =
-    firstNonEmptyString(row.cta_label, row.cta_text, row.button_label) || 'Learn More';
-  const targetUrl = sanitizeAdTargetUrl(
-    firstNonEmptyString(row.target_url, row.destination_url, row.link_url, row.url),
-  );
+  const destinationUrl = firstNonEmptyString(row.destination_url);
+  const targetUrl = destinationUrl ? sanitizeAdTargetUrl(destinationUrl) : '';
   const imageUrl = firstNonEmptyString(row.image_url) || undefined;
-  const advertiserEmail = firstNonEmptyString(row.advertiser_email, row.contact_email) || undefined;
-  const startDate = normalizeDateInputValue(row.start_date ?? row.starts_at);
-  const endDate = normalizeDateInputValue(row.end_date ?? row.ends_at);
-  const impressions =
-    typeof row.impressions === 'number' && Number.isFinite(row.impressions)
-      ? row.impressions
-      : 0;
-  const clicks =
-    typeof row.clicks === 'number' && Number.isFinite(row.clicks) ? row.clicks : 0;
-
-  const statusText = typeof row.status === 'string' && row.status.trim() ? row.status.trim() : '';
-  const active =
-    typeof row.is_active === 'boolean'
-      ? row.is_active
-      : typeof row.active === 'boolean'
-        ? row.active
-        : statusText
-          ? ['active', 'live', 'published', 'enabled'].includes(statusText.toLowerCase())
-          : true;
+  const advertiserEmail = firstNonEmptyString(row.contact_email) || undefined;
+  const advertiserPhone = firstNonEmptyString(row.contact_phone) || undefined;
+  const startDate = normalizeDateInputValue(row.start_date);
+  const endDate = normalizeDateInputValue(row.end_date);
+  const impressions = toNonNegativeInt(row.impressions);
+  const clicks = toNonNegativeInt(row.clicks);
+  const statusText = firstNonEmptyString(row.status).toLowerCase() || 'pending';
+  const active = isAdStatusActive(statusText);
 
   return {
     id: String(row.id),
-    name,
+    name: campaignName,
     advertiser,
     advertiserEmail,
+    advertiserPhone,
     slot,
-    headline,
-    copy,
-    ctaLabel,
+    headline: campaignName,
+    copy: '',
+    ctaLabel: 'Learn More',
     targetUrl,
     imageUrl,
     startDate,
     endDate,
     impressions,
     clicks,
-    status: statusText || (active ? 'active' : 'paused'),
+    status: statusText,
     active,
+    createdAt: row.created_at ?? undefined,
+    updatedAt: row.updated_at ?? undefined,
   };
 }
 
@@ -365,7 +297,7 @@ export async function testSupabaseAdsRead(): Promise<AdsConnectionResult> {
       status: 'unconfigured',
       ads: [],
       rawRows: [],
-      schemaHints: DEFAULT_SCHEMA_HINTS,
+      schemaHints: DEFAULT_ADS_SCHEMA_HINTS,
       error:
         supabaseConfigError ??
         'Supabase environment variables (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY) are not configured.',
@@ -377,6 +309,7 @@ export async function testSupabaseAdsRead(): Promise<AdsConnectionResult> {
     const { data, error } = await supabase
       .from('advertisements')
       .select('*')
+      .order('created_at', { ascending: false })
       .limit(100);
 
     if (error) {
@@ -384,21 +317,20 @@ export async function testSupabaseAdsRead(): Promise<AdsConnectionResult> {
         status: 'error',
         ads: [],
         rawRows: [],
-        schemaHints: DEFAULT_SCHEMA_HINTS,
+        schemaHints: DEFAULT_ADS_SCHEMA_HINTS,
         error: error.message || 'Failed to load advertisements from Supabase.',
         testedAt,
       };
     }
 
     const rawRows = Array.isArray(data) ? (data as SupabaseAdRecord[]) : [];
-    const schemaHints = detectAdsSchemaHints(rawRows);
     const ads = rawRows.map(mapRowToAdCampaign);
 
     return {
       status: 'connected',
       ads,
       rawRows,
-      schemaHints,
+      schemaHints: DEFAULT_ADS_SCHEMA_HINTS,
       error: null,
       testedAt,
     };
@@ -407,7 +339,7 @@ export async function testSupabaseAdsRead(): Promise<AdsConnectionResult> {
       status: 'error',
       ads: [],
       rawRows: [],
-      schemaHints: DEFAULT_SCHEMA_HINTS,
+      schemaHints: DEFAULT_ADS_SCHEMA_HINTS,
       error:
         err instanceof Error
           ? err.message
@@ -441,172 +373,99 @@ async function ensureAuthorizedAdStaff(): Promise<string | null> {
   return null;
 }
 
-function buildAdPayload(
-  input: AdMutationInput,
-  hints: AdsSchemaHints,
-  isCreate: boolean,
-): Record<string, unknown> {
-  const payload: Record<string, unknown> = {};
-  const advertiser = input.advertiser.trim();
-  const headline = input.headline.trim();
-  const campaignName =
-    input.name?.trim() || `${formatAdPlacementLabel(input.slot)} — ${advertiser}`;
-  const cleanTargetUrl = sanitizeAdTargetUrl(input.targetUrl);
-  const cleanImageUrl = input.imageUrl?.trim() || null;
-
-  if (hints.nameColumn) {
-    payload[hints.nameColumn] = campaignName;
-  }
-  if (hints.advertiserColumn) {
-    payload[hints.advertiserColumn] = advertiser;
-  }
-  if (hints.emailColumn) {
-    payload[hints.emailColumn] = input.advertiserEmail?.trim() || null;
-  }
-
-  payload[hints.slotColumn] = input.slot;
-
-  if (hints.headlineColumn && hints.headlineColumn !== hints.nameColumn) {
-    payload[hints.headlineColumn] = headline;
-  } else if (hints.headlineColumn === 'title' && !hints.nameColumn) {
-    payload.title = headline;
-  }
-
-  if (hints.copyColumn) {
-    payload[hints.copyColumn] = input.copy?.trim() ?? '';
-  }
-  if (hints.ctaColumn) {
-    payload[hints.ctaColumn] = input.ctaLabel?.trim() || 'Learn More';
-  }
-
-  payload[hints.targetUrlColumn] = cleanTargetUrl;
-  payload.image_url = cleanImageUrl;
-
-  if (hints.startDateColumn) {
-    payload[hints.startDateColumn] = input.startDate?.trim() || null;
-  }
-  if (hints.endDateColumn) {
-    payload[hints.endDateColumn] = input.endDate?.trim() || null;
-  }
-
-  if (hints.activeColumn) {
-    payload[hints.activeColumn] = input.active;
-  }
-
-  if (hints.hasStatus) {
-    const cleanStatus = input.status?.trim();
-    if (cleanStatus) {
-      payload.status = input.active
-        ? cleanStatus.toLowerCase() === 'paused'
-          ? 'active'
-          : cleanStatus
-        : 'paused';
-    } else {
-      payload.status = input.active ? 'active' : 'paused';
-    }
-  }
-
-  if (isCreate) {
-    if (hints.hasImpressions) payload.impressions = 0;
-    if (hints.hasClicks) payload.clicks = 0;
-  }
-
-  return payload;
+export interface SupabaseAdWritePayload {
+  advertiser_name: string;
+  campaign_name: string;
+  image_url: string | null;
+  destination_url: string | null;
+  placement: AdSlotLocation;
+  start_date: string | null;
+  end_date: string | null;
+  status: string;
+  contact_email: string | null;
+  contact_phone: string | null;
 }
 
-const COLUMN_FALLBACKS: Record<string, string | null> = {
-  placement: 'slot',
-  slot: null,
-  name: 'title',
-  title: null,
-  advertiser: 'advertiser_name',
-  advertiser_name: null,
-  advertiser_email: 'contact_email',
-  contact_email: null,
-  copy: 'description',
-  description: null,
-  cta_label: 'cta_text',
-  cta_text: null,
-  target_url: 'destination_url',
-  destination_url: 'link_url',
-  link_url: null,
-  start_date: 'starts_at',
-  starts_at: null,
-  end_date: 'ends_at',
-  ends_at: null,
-  is_active: 'active',
-  active: null,
-  status: null,
-  impressions: null,
-  clicks: null,
-};
+export function buildAdPayload(input: AdMutationInput): SupabaseAdWritePayload {
+  const advertiserName = input.advertiser.trim();
+  const campaignName = input.name.trim();
+  const placement = normalizeAdSlot(input.slot);
+  const status = normalizeAdStatus(
+    input.active
+      ? input.status?.trim().toLowerCase() === 'paused' ||
+        input.status?.trim().toLowerCase() === 'pending'
+        ? 'active'
+        : input.status
+      : input.status?.trim().toLowerCase() === 'active'
+        ? 'paused'
+        : input.status || 'paused',
+    input.active,
+  );
 
-function extractMissingColumn(errorMessage: string): string | null {
-  const match = errorMessage.match(/Could not find the '([^']+)' column/i);
-  if (match?.[1]) return match[1];
-  const pgMatch = errorMessage.match(/column "([^"]+)" of relation "advertisements" does not exist/i);
-  return pgMatch?.[1] ?? null;
+  return {
+    advertiser_name: advertiserName,
+    campaign_name: campaignName,
+    image_url: input.imageUrl?.trim() || null,
+    destination_url: normalizeDestinationUrlForDb(input.targetUrl),
+    placement,
+    start_date: toTimestamptzOrNull(input.startDate, false),
+    end_date: toTimestamptzOrNull(input.endDate, true),
+    status,
+    contact_email: input.advertiserEmail?.trim() || null,
+    contact_phone: input.advertiserPhone?.trim() || null,
+  };
 }
 
-function adaptPayloadForMissingColumn(
-  payload: Record<string, unknown>,
-  missingCol: string,
-): Record<string, unknown> | null {
-  if (!(missingCol in payload)) return null;
-  const next = { ...payload };
-  const val = next[missingCol];
-  delete next[missingCol];
-
-  const fallback = COLUMN_FALLBACKS[missingCol];
-  if (fallback && !(fallback in next)) {
-    next[fallback] = val;
+function validateAdInput(input: AdMutationInput): string | null {
+  if (!input.advertiser.trim()) {
+    return 'Advertiser name is required.';
   }
-  return next;
+  if (!input.name.trim()) {
+    return 'Campaign name is required.';
+  }
+  if (!input.slot) {
+    return 'Placement is required.';
+  }
+  if (input.targetUrl?.trim() && !isValidAdTargetUrlInput(input.targetUrl)) {
+    return 'Destination URL must be a valid https://, http://, or relative /path link.';
+  }
+  if (input.startDate?.trim() && input.endDate?.trim() && input.endDate < input.startDate) {
+    return 'Campaign end date cannot be earlier than the start date.';
+  }
+  return null;
 }
 
 export async function createAdInSupabase(
   input: AdMutationInput,
-  hints: AdsSchemaHints,
+  _hints?: AdsSchemaHints,
 ): Promise<{ ad: AdCampaign | null; error: string | null }> {
   const authError = await ensureAuthorizedAdStaff();
   if (authError || !supabase) {
     return { ad: null, error: authError ?? 'Supabase client unavailable.' };
   }
 
-  if (!input.advertiser.trim() || !input.headline.trim()) {
-    return { ad: null, error: 'Advertiser name and headline are required.' };
+  const validationError = validateAdInput(input);
+  if (validationError) {
+    return { ad: null, error: validationError };
   }
 
   try {
-    let payload = buildAdPayload(input, hints, true);
+    const payload = buildAdPayload(input);
 
-    for (let attempt = 0; attempt < 8; attempt += 1) {
-      const { data, error } = await supabase
-        .from('advertisements')
-        .insert(payload)
-        .select('*')
-        .single();
+    const { data, error } = await supabase
+      .from('advertisements')
+      .insert(payload)
+      .select('*')
+      .single();
 
-      if (!error && data) {
-        return { ad: mapRowToAdCampaign(data as SupabaseAdRecord), error: null };
-      }
-
-      const missingCol = error?.message ? extractMissingColumn(error.message) : null;
-      if (missingCol) {
-        const adapted = adaptPayloadForMissingColumn(payload, missingCol);
-        if (adapted) {
-          payload = adapted;
-          continue;
-        }
-      }
-
+    if (error || !data) {
       return {
         ad: null,
         error: error?.message || 'Unable to create advertisement in Supabase.',
       };
     }
 
-    return { ad: null, error: 'Unable to align advertisement payload with database columns.' };
+    return { ad: mapRowToAdCampaign(data as SupabaseAdRecord), error: null };
   } catch (err) {
     return {
       ad: null,
@@ -621,48 +480,36 @@ export async function createAdInSupabase(
 export async function updateAdInSupabase(
   id: string,
   input: AdMutationInput,
-  hints: AdsSchemaHints,
+  _hints?: AdsSchemaHints,
 ): Promise<{ ad: AdCampaign | null; error: string | null }> {
   const authError = await ensureAuthorizedAdStaff();
   if (authError || !supabase) {
     return { ad: null, error: authError ?? 'Supabase client unavailable.' };
   }
 
-  if (!input.advertiser.trim() || !input.headline.trim()) {
-    return { ad: null, error: 'Advertiser name and headline are required.' };
+  const validationError = validateAdInput(input);
+  if (validationError) {
+    return { ad: null, error: validationError };
   }
 
   try {
-    let payload = buildAdPayload(input, hints, false);
+    const payload = buildAdPayload(input);
 
-    for (let attempt = 0; attempt < 8; attempt += 1) {
-      const { data, error } = await supabase
-        .from('advertisements')
-        .update(payload)
-        .eq('id', id)
-        .select('*')
-        .single();
+    const { data, error } = await supabase
+      .from('advertisements')
+      .update(payload)
+      .eq('id', id)
+      .select('*')
+      .single();
 
-      if (!error && data) {
-        return { ad: mapRowToAdCampaign(data as SupabaseAdRecord), error: null };
-      }
-
-      const missingCol = error?.message ? extractMissingColumn(error.message) : null;
-      if (missingCol) {
-        const adapted = adaptPayloadForMissingColumn(payload, missingCol);
-        if (adapted) {
-          payload = adapted;
-          continue;
-        }
-      }
-
+    if (error || !data) {
       return {
         ad: null,
         error: error?.message || 'Unable to update advertisement in Supabase.',
       };
     }
 
-    return { ad: null, error: 'Unable to align advertisement update with database columns.' };
+    return { ad: mapRowToAdCampaign(data as SupabaseAdRecord), error: null };
   } catch (err) {
     return {
       ad: null,
@@ -677,7 +524,7 @@ export async function updateAdInSupabase(
 export async function toggleAdActiveInSupabase(
   id: string,
   nextActive: boolean,
-  hints: AdsSchemaHints,
+  _hints?: AdsSchemaHints,
 ): Promise<{ ad: AdCampaign | null; error: string | null }> {
   const authError = await ensureAuthorizedAdStaff();
   if (authError || !supabase) {
@@ -685,45 +532,21 @@ export async function toggleAdActiveInSupabase(
   }
 
   try {
-    let patch: Record<string, unknown> = {};
-    if (hints.activeColumn) {
-      patch[hints.activeColumn] = nextActive;
-    }
-    if (hints.hasStatus) {
-      patch.status = nextActive ? 'active' : 'paused';
-    }
-    if (Object.keys(patch).length === 0) {
-      patch = { is_active: nextActive };
-    }
+    const { data, error } = await supabase
+      .from('advertisements')
+      .update({ status: nextActive ? 'active' : 'paused' })
+      .eq('id', id)
+      .select('*')
+      .single();
 
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      const { data, error } = await supabase
-        .from('advertisements')
-        .update(patch)
-        .eq('id', id)
-        .select('*')
-        .single();
-
-      if (!error && data) {
-        return { ad: mapRowToAdCampaign(data as SupabaseAdRecord), error: null };
-      }
-
-      const missingCol = error?.message ? extractMissingColumn(error.message) : null;
-      if (missingCol) {
-        const adapted = adaptPayloadForMissingColumn(patch, missingCol);
-        if (adapted && Object.keys(adapted).length > 0) {
-          patch = adapted;
-          continue;
-        }
-      }
-
+    if (error || !data) {
       return {
         ad: null,
         error: error?.message || 'Unable to update advertisement status.',
       };
     }
 
-    return { ad: null, error: 'Unable to update advertisement status in Supabase.' };
+    return { ad: mapRowToAdCampaign(data as SupabaseAdRecord), error: null };
   } catch (err) {
     return {
       ad: null,

@@ -252,6 +252,7 @@ export interface AdCampaign {
   name: string;
   advertiser: string;
   advertiserEmail?: string;
+  advertiserPhone?: string;
   slot: AdSlotLocation;
   headline: string;
   copy: string;
@@ -264,6 +265,8 @@ export interface AdCampaign {
   clicks?: number;
   status?: string;
   active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type SubmissionType =

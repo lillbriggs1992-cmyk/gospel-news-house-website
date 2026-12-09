@@ -415,7 +415,7 @@ export const AdminPage: React.FC = () => {
     },
     {
       key: 'ads',
-      label: `Ads & Enquiries (${data.ads.length})`,
+      label: `Ads & Enquiries (${supabaseAdsState.status !== 'unconfigured' ? supabaseAdsState.ads.length : data.ads.length})`,
       icon: <Megaphone className="w-4 h-4" />,
       roles: ['admin', 'editor'],
     },

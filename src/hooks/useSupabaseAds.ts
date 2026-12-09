@@ -4,6 +4,7 @@ import {
   AdsConnectionResult,
   AdsSchemaHints,
   createAdInSupabase,
+  DEFAULT_ADS_SCHEMA_HINTS,
   deleteAdInSupabase,
   testSupabaseAdsRead,
   toggleAdActiveInSupabase,
@@ -34,32 +35,13 @@ export interface UseSupabaseAdsState {
   deleteAd: (id: string) => Promise<{ ok: boolean; error: string | null }>;
 }
 
-const INITIAL_HINTS: AdsSchemaHints = {
-  columns: [],
-  nameColumn: 'name',
-  advertiserColumn: 'advertiser',
-  emailColumn: 'advertiser_email',
-  slotColumn: 'placement',
-  headlineColumn: 'headline',
-  copyColumn: 'copy',
-  ctaColumn: 'cta_label',
-  targetUrlColumn: 'target_url',
-  imageColumn: 'image_url',
-  startDateColumn: 'start_date',
-  endDateColumn: 'end_date',
-  activeColumn: 'is_active',
-  hasStatus: true,
-  hasImpressions: true,
-  hasClicks: true,
-};
-
 export function useSupabaseAds(): UseSupabaseAdsState {
   const [status, setStatus] = useState<SupabaseConnectionStatus>('loading');
   const [loading, setLoading] = useState<boolean>(true);
   const [mutating, setMutating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [ads, setAds] = useState<AdCampaign[]>([]);
-  const [schemaHints, setSchemaHints] = useState<AdsSchemaHints>(INITIAL_HINTS);
+  const [schemaHints, setSchemaHints] = useState<AdsSchemaHints>(DEFAULT_ADS_SCHEMA_HINTS);
   const [testedAt, setTestedAt] = useState<string | null>(null);
 
   const runReadTest = useCallback(async (): Promise<AdsConnectionResult> => {

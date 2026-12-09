@@ -145,6 +145,11 @@ export const PublicationProvider: React.FC<{ children: React.ReactNode }> = ({ c
         ...prev,
         ads: supabaseAdsState.ads,
       }));
+    } else if (supabaseAdsState.status === 'error') {
+      setData((prev) => ({
+        ...prev,
+        ads: [],
+      }));
     }
   }, [supabaseAdsState.status, supabaseAdsState.ads]);
 

@@ -7,6 +7,7 @@ export interface StaffProfile {
   id: string;
   email?: string | null;
   fullName?: string | null;
+  avatarUrl?: string | null;
   authorId?: string | null;
   role: string;
   isActive: boolean;
@@ -43,7 +44,7 @@ export async function verifyStaffProfile(user: User): Promise<ProfileVerificatio
   try {
     const { data, error } = await supabase
       .from('profiles')
-      .select('*')
+      .select('id, full_name, email, avatar_url, role, created_at')
       .eq('id', user.id)
       .maybeSingle();
 
@@ -67,39 +68,36 @@ export async function verifyStaffProfile(user: User): Promise<ProfileVerificatio
     }
 
     const row = data as Record<string, unknown>;
+    const profileId = String(row.id ?? user.id);
     const rawRole = typeof row.role === 'string' ? row.role : '';
     const staffRole = normalizeStaffRole(rawRole);
-    const isActive =
-      typeof row.is_active === 'boolean'
-        ? row.is_active
-        : typeof row.active === 'boolean'
-          ? row.active
-          : true;
+
+    let linkedAuthorId: string | null = null;
+    const { data: linkedAuthor } = await supabase
+      .from('authors')
+      .select('id')
+      .eq('profile_id', profileId)
+      .limit(1)
+      .maybeSingle();
+    if (linkedAuthor && typeof (linkedAuthor as Record<string, unknown>).id === 'string') {
+      linkedAuthorId = String((linkedAuthor as Record<string, unknown>).id);
+    }
 
     const profile: StaffProfile = {
-      id: String(row.id ?? user.id),
+      id: profileId,
       email: typeof row.email === 'string' ? row.email : user.email ?? null,
       fullName:
-        typeof row.full_name === 'string'
-          ? row.full_name
-          : typeof row.display_name === 'string'
-            ? row.display_name
-            : typeof row.name === 'string'
-              ? row.name
-              : null,
-      authorId: typeof row.author_id === 'string' ? row.author_id : null,
+        typeof row.full_name === 'string' && row.full_name.trim()
+          ? row.full_name.trim()
+          : null,
+      avatarUrl:
+        typeof row.avatar_url === 'string' && row.avatar_url.trim()
+          ? row.avatar_url.trim()
+          : null,
+      authorId: linkedAuthorId,
       role: rawRole || 'unknown',
-      isActive,
+      isActive: true,
     };
-
-    if (!isActive) {
-      return {
-        profile,
-        authorized: false,
-        role: null,
-        error: 'This staff profile has been deactivated. Contact an administrator.',
-      };
-    }
 
     if (!staffRole) {
       return {

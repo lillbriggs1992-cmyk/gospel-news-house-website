@@ -421,7 +421,19 @@ export const AdminAuthorsTab: React.FC = () => {
             {staffProfiles.length > 0 ? (
               <select
                 value={profileId}
-                onChange={(e) => setProfileId(e.target.value)}
+                onChange={(e) => {
+                  const nextProfileId = e.target.value;
+                  setProfileId(nextProfileId);
+                  const matched = staffProfilesById.get(nextProfileId);
+                  if (matched) {
+                    if (!name.trim() && matched.fullName) {
+                      handleNameChange(matched.fullName);
+                    }
+                    if (!photoUrl.trim() && matched.avatarUrl) {
+                      setPhotoUrl(matched.avatarUrl);
+                    }
+                  }
+                }}
                 className="w-full border border-[#E4E0D8] bg-white px-3 py-2 text-xs"
               >
                 <option value="">Not linked to a login profile</option>
@@ -429,7 +441,6 @@ export const AdminAuthorsTab: React.FC = () => {
                   <option key={profile.id} value={profile.id}>
                     {profile.fullName}
                     {profile.email ? ` (${profile.email})` : ''} · {profile.role}
-                    {!profile.isActive ? ' [Inactive Account]' : ''}
                   </option>
                 ))}
               </select>

@@ -4,7 +4,10 @@ import { usePublication } from '../../context/PublicationContext';
 import { formatEditorialDate, slugify } from '../../services/contentRepository';
 import {
   AD_PLACEMENT_OPTIONS,
+  AD_STATUS_OPTIONS,
   formatAdPlacementLabel,
+  isAdStatusActive,
+  isValidAdTargetUrlInput,
 } from '../../services/supabaseAdsService';
 import {
   ALLOWED_DB_RELEASE_TYPES,
@@ -3496,7 +3499,7 @@ export const AdminVideosAndChartsTab: React.FC = () => {
 
 /* ------------------ ADVERTISEMENTS TAB (SUPABASE public.advertisements) ------------------ */
 export const AdminAdsTab: React.FC = () => {
-  const { data, supabaseAdsState, updateAdEnquiryStatus } = usePublication();
+  const { supabaseAdsState } = usePublication();
   const {
     status,
     loading,
@@ -3514,11 +3517,9 @@ export const AdminAdsTab: React.FC = () => {
   const [name, setName] = useState('');
   const [advertiser, setAdvertiser] = useState('');
   const [advertiserEmail, setAdvertiserEmail] = useState('');
+  const [advertiserPhone, setAdvertiserPhone] = useState('');
   const [slot, setSlot] = useState<AdSlotLocation>('header');
-  const [headline, setHeadline] = useState('');
-  const [copy, setCopy] = useState('');
-  const [ctaLabel, setCtaLabel] = useState('Learn More');
-  const [targetUrl, setTargetUrl] = useState('/advertise');
+  const [targetUrl, setTargetUrl] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -3542,8 +3543,8 @@ export const AdminAdsTab: React.FC = () => {
     void loadEnquiries();
   }, []);
 
-  const handleUpdateEnquiryStatus = async (id: string, status: AdEnquiry['status']) => {
-    const res = await updateAdEnquiryStatusInSupabase(id, status);
+  const handleUpdateEnquiryStatus = async (id: string, enquiryStatus: AdEnquiry['status']) => {
+    const res = await updateAdEnquiryStatusInSupabase(id, enquiryStatus);
     if (res.ok) {
       void loadEnquiries();
     } else {
@@ -3565,11 +3566,9 @@ export const AdminAdsTab: React.FC = () => {
     setName('');
     setAdvertiser('');
     setAdvertiserEmail('');
+    setAdvertiserPhone('');
     setSlot('header');
-    setHeadline('');
-    setCopy('');
-    setCtaLabel('Learn More');
-    setTargetUrl('/advertise');
+    setTargetUrl('');
     setImageUrl('');
     setStartDate('');
     setEndDate('');
@@ -3579,8 +3578,23 @@ export const AdminAdsTab: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!headline.trim() || !advertiser.trim()) return;
     setFeedback(null);
+
+    if (!name.trim() || !advertiser.trim() || !slot) {
+      setFeedback({
+        type: 'error',
+        text: 'Campaign name, advertiser name, and placement are required.',
+      });
+      return;
+    }
+
+    if (targetUrl.trim() && !isValidAdTargetUrlInput(targetUrl)) {
+      setFeedback({
+        type: 'error',
+        text: 'Destination URL must be a valid https://, http://, or relative /path link.',
+      });
+      return;
+    }
 
     if (startDate && endDate && endDate < startDate) {
       setFeedback({
@@ -3590,19 +3604,25 @@ export const AdminAdsTab: React.FC = () => {
       return;
     }
 
+    const nextStatus = active
+      ? campaignStatus === 'paused' || campaignStatus === 'pending'
+        ? 'active'
+        : campaignStatus
+      : campaignStatus === 'active'
+        ? 'paused'
+        : campaignStatus || 'paused';
+
     const payload = {
-      name: name.trim() || `${formatAdPlacementLabel(slot)} — ${advertiser.trim()}`,
+      name: name.trim(),
       advertiser: advertiser.trim(),
       advertiserEmail: advertiserEmail.trim() || undefined,
+      advertiserPhone: advertiserPhone.trim() || undefined,
       slot,
-      headline: headline.trim(),
-      copy: copy.trim(),
-      ctaLabel: ctaLabel.trim() || 'Learn More',
-      targetUrl: targetUrl.trim() || '/advertise',
+      targetUrl: targetUrl.trim() || undefined,
       imageUrl: imageUrl.trim() || undefined,
       startDate: startDate.trim() || undefined,
       endDate: endDate.trim() || undefined,
-      status: active ? (campaignStatus === 'paused' ? 'active' : campaignStatus) : 'paused',
+      status: nextStatus,
       active,
     };
 
@@ -3611,7 +3631,7 @@ export const AdminAdsTab: React.FC = () => {
       if (res.ok) {
         setFeedback({
           type: 'success',
-          text: `Advertisement "${payload.headline}" updated in Supabase.`,
+          text: `Advertisement "${payload.name}" updated in Supabase.`,
         });
         resetForm();
       } else {
@@ -3622,7 +3642,7 @@ export const AdminAdsTab: React.FC = () => {
       if (res.ok) {
         setFeedback({
           type: 'success',
-          text: `Advertisement "${payload.headline}" saved to Supabase.`,
+          text: `Advertisement "${payload.name}" saved to Supabase.`,
         });
         resetForm();
       } else {
@@ -3638,7 +3658,7 @@ export const AdminAdsTab: React.FC = () => {
     if (res.ok) {
       setFeedback({
         type: 'success',
-        text: `Campaign "${ad.headline}" ${nextActive ? 'enabled' : 'paused'}.`,
+        text: `Campaign "${ad.name}" ${nextActive ? 'enabled' : 'paused'}.`,
       });
     } else {
       setFeedback({ type: 'error', text: res.error || 'Unable to update campaign status.' });
@@ -3653,7 +3673,7 @@ export const AdminAdsTab: React.FC = () => {
       if (editing?.id === ad.id) resetForm();
       setFeedback({
         type: 'success',
-        text: `Advertisement "${ad.headline}" deleted from Supabase.`,
+        text: `Advertisement "${ad.name}" deleted from Supabase.`,
       });
     } else {
       setFeedback({ type: 'error', text: res.error || 'Unable to delete advertisement.' });
@@ -3724,6 +3744,7 @@ export const AdminAdsTab: React.FC = () => {
               Placement *
             </label>
             <select
+              required
               value={slot}
               onChange={(e) => setSlot(e.target.value as AdSlotLocation)}
               className="w-full border border-[#E4E0D8] bg-white px-3 py-2 text-sm"
@@ -3738,10 +3759,11 @@ export const AdminAdsTab: React.FC = () => {
 
           <div>
             <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
-              Campaign Name
+              Campaign Name *
             </label>
             <input
               type="text"
+              required
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Kingdom Voices Live Tour"
@@ -3749,23 +3771,24 @@ export const AdminAdsTab: React.FC = () => {
             />
           </div>
 
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
+              Advertiser / Sponsor *
+            </label>
+            <input
+              type="text"
+              required
+              value={advertiser}
+              onChange={(e) => setAdvertiser(e.target.value)}
+              placeholder="Sponsor or organization name"
+              className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
+            />
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
-                Advertiser / Sponsor *
-              </label>
-              <input
-                type="text"
-                required
-                value={advertiser}
-                onChange={(e) => setAdvertiser(e.target.value)}
-                placeholder="Sponsor name"
-                className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
-                Advertiser Email
+                Contact Email
               </label>
               <input
                 type="email"
@@ -3775,61 +3798,31 @@ export const AdminAdsTab: React.FC = () => {
                 className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
               />
             </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
-              Ad Headline *
-            </label>
-            <input
-              type="text"
-              required
-              value={headline}
-              onChange={(e) => setHeadline(e.target.value)}
-              placeholder="Ad headline shown on banner"
-              className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
-              Supporting Copy
-            </label>
-            <textarea
-              rows={2}
-              value={copy}
-              onChange={(e) => setCopy(e.target.value)}
-              placeholder="Short supporting message for the advert..."
-              className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
-                CTA Button Label
+                Contact Phone
               </label>
               <input
-                type="text"
-                value={ctaLabel}
-                onChange={(e) => setCtaLabel(e.target.value)}
-                placeholder="Learn More"
+                type="tel"
+                value={advertiserPhone}
+                onChange={(e) => setAdvertiserPhone(e.target.value)}
+                placeholder="+234 800 000 0000"
                 className="w-full border border-[#E4E0D8] px-3 py-2 text-sm"
               />
             </div>
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
-                Destination URL *
-              </label>
-              <input
-                type="text"
-                required
-                value={targetUrl}
-                onChange={(e) => setTargetUrl(e.target.value)}
-                placeholder="https://advertiser.com or /advertise"
-                className="w-full border border-[#E4E0D8] px-3 py-2 text-xs font-mono"
-              />
-            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-[0.1em] mb-1">
+              Destination URL
+            </label>
+            <input
+              type="text"
+              value={targetUrl}
+              onChange={(e) => setTargetUrl(e.target.value)}
+              placeholder="https://advertiser.com or /advertise"
+              className="w-full border border-[#E4E0D8] px-3 py-2 text-xs font-mono"
+            />
           </div>
 
           <MediaImageUpload
@@ -3888,14 +3881,15 @@ export const AdminAdsTab: React.FC = () => {
               onChange={(e) => {
                 const nextStatus = e.target.value;
                 setCampaignStatus(nextStatus);
-                setActive(nextStatus === 'active');
+                setActive(isAdStatusActive(nextStatus));
               }}
               className="border border-[#E4E0D8] bg-white px-2.5 py-1.5 text-xs font-mono uppercase"
             >
-              <option value="active">Status: Active</option>
-              <option value="paused">Status: Paused</option>
-              <option value="scheduled">Status: Scheduled</option>
-              <option value="ended">Status: Ended</option>
+              {AD_STATUS_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -3962,6 +3956,10 @@ export const AdminAdsTab: React.FC = () => {
             <div className="p-8 text-center text-xs font-mono uppercase tracking-[0.12em] text-[#5C5852]">
               Loading advertisements from Supabase...
             </div>
+          ) : status === 'error' || status === 'unconfigured' ? (
+            <div className="p-8 text-center text-xs text-[#8B1E2D]">
+              {loadError || 'Unable to load advertisements from Supabase.'}
+            </div>
           ) : ads.length === 0 ? (
             <div className="p-8 text-center text-xs text-[#5C5852]">
               No advertisements found in <code className="font-mono">public.advertisements</code>.
@@ -3979,7 +3977,7 @@ export const AdminAdsTab: React.FC = () => {
                       <div className="w-24 h-14 shrink-0 overflow-hidden bg-[#ECE7DD] border border-[#E4E0D8]">
                         <img
                           src={ad.imageUrl}
-                          alt={ad.headline}
+                          alt={ad.name}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
                         />
@@ -3988,14 +3986,16 @@ export const AdminAdsTab: React.FC = () => {
                     <div className="min-w-0">
                       <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8B1E2D] font-semibold">
                         Placement: {formatAdPlacementLabel(ad.slot)} ·{' '}
-                        {ad.active ? 'Active' : ad.status || 'Paused'}
+                        {ad.status ? ad.status.toUpperCase() : ad.active ? 'ACTIVE' : 'PAUSED'}
                       </p>
                       <p className="font-editorial text-lg font-bold text-[#161513] truncate">
-                        {ad.headline}
+                        {ad.name}
                       </p>
                       <p className="text-xs text-[#5C5852] break-all">
                         {ad.advertiser}
-                        {ad.advertiserEmail ? ` (${ad.advertiserEmail})` : ''} → {ad.targetUrl}
+                        {ad.advertiserEmail ? ` (${ad.advertiserEmail})` : ''}
+                        {ad.advertiserPhone ? ` · ${ad.advertiserPhone}` : ''}
+                        {ad.targetUrl ? ` → ${ad.targetUrl}` : ''}
                       </p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] font-mono text-[#5C5852]">
                         <span>{ad.impressions ?? 0} impressions</span>
@@ -4031,20 +4031,18 @@ export const AdminAdsTab: React.FC = () => {
                         setName(ad.name);
                         setAdvertiser(ad.advertiser);
                         setAdvertiserEmail(ad.advertiserEmail || '');
+                        setAdvertiserPhone(ad.advertiserPhone || '');
                         setSlot(ad.slot);
-                        setHeadline(ad.headline);
-                        setCopy(ad.copy);
-                        setCtaLabel(ad.ctaLabel);
-                        setTargetUrl(ad.targetUrl);
+                        setTargetUrl(ad.targetUrl || '');
                         setImageUrl(ad.imageUrl || '');
                         setStartDate(ad.startDate || '');
                         setEndDate(ad.endDate || '');
-                        setCampaignStatus(ad.status || (ad.active ? 'active' : 'paused'));
+                        setCampaignStatus(ad.status || (ad.active ? 'active' : 'pending'));
                         setActive(ad.active);
                         setFeedback(null);
                       }}
                       className="p-1.5 border border-[#E4E0D8] hover:border-[#161513] disabled:opacity-50"
-                      aria-label={`Edit ${ad.headline}`}
+                      aria-label={`Edit ${ad.name}`}
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -4054,7 +4052,7 @@ export const AdminAdsTab: React.FC = () => {
                           type="button"
                           disabled={mutating}
                           onClick={() => void handleDelete(ad)}
-                          aria-label={`Confirm delete ${ad.headline}`}
+                          aria-label={`Confirm delete ${ad.name}`}
                           className="inline-flex items-center gap-1 px-2 py-1 border border-[#8B1E2D] bg-[#8B1E2D] text-white text-[10px] font-mono uppercase"
                         >
                           <Check className="w-3 h-3" />
@@ -4076,7 +4074,7 @@ export const AdminAdsTab: React.FC = () => {
                         disabled={mutating}
                         onClick={() => setConfirmDeleteId(ad.id)}
                         className="p-1.5 border border-[#E4E0D8] text-[#8B1E2D] hover:border-[#8B1E2D] disabled:opacity-50"
-                        aria-label={`Delete ${ad.headline}`}
+                        aria-label={`Delete ${ad.name}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
