@@ -87,13 +87,32 @@ export interface MusicConnectionResult {
   testedAt: string;
 }
 
+export const ALLOWED_DB_RELEASE_TYPES = [
+  'single',
+  'album',
+  'ep',
+  'collaboration',
+] as const;
+
+export type DbReleaseType = (typeof ALLOWED_DB_RELEASE_TYPES)[number];
+
+export const RELEASE_TYPE_OPTIONS: {
+  value: DbReleaseType;
+  label: 'Single' | 'Album' | 'EP' | 'Collaboration';
+}[] = [
+  { value: 'single', label: 'Single' },
+  { value: 'album', label: 'Album' },
+  { value: 'ep', label: 'EP' },
+  { value: 'collaboration', label: 'Collaboration' },
+];
+
 export interface MusicReleaseMutationInput {
   slug?: string;
   title: string;
   artistId?: string;
   artistName: string;
   artistSlug?: string;
-  releaseType: ReleaseType;
+  releaseType: DbReleaseType | ReleaseType;
   releaseDate: string;
   coverImage: string;
   bannerImage?: string;
@@ -176,6 +195,32 @@ export function isValidStreamingUrlInput(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return true;
   return Boolean(sanitizeStreamingUrl(trimmed));
+}
+
+export function normalizeDbReleaseType(raw?: unknown): DbReleaseType | null {
+  if (typeof raw !== 'string') return null;
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'single') return 'single';
+  if (lower === 'album') return 'album';
+  if (lower === 'ep') return 'ep';
+  if (lower === 'collaboration') return 'collaboration';
+  return null;
+}
+
+export function dbReleaseTypeToDisplayLabel(
+  dbType: DbReleaseType,
+): 'Single' | 'Album' | 'EP' | 'Collaboration' {
+  switch (dbType) {
+    case 'album':
+      return 'Album';
+    case 'ep':
+      return 'EP';
+    case 'collaboration':
+      return 'Collaboration';
+    case 'single':
+    default:
+      return 'Single';
+  }
 }
 
 function normalizeReleaseType(raw?: string | null): ReleaseType {
@@ -494,6 +539,7 @@ export function mapRowToMusicRelease(
 function buildMusicReleasePayload(
   input: MusicReleaseMutationInput,
   hints: MusicSchemaHints,
+  validatedReleaseType: DbReleaseType,
 ): Record<string, unknown> {
   const slug = input.slug?.trim() ? slugify(input.slug) : slugify(input.title);
   const payload: Record<string, unknown> = {
@@ -510,7 +556,7 @@ function buildMusicReleasePayload(
   if (hints.artistSlugColumn && input.artistSlug) {
     payload[hints.artistSlugColumn] = slugify(input.artistSlug);
   }
-  payload[hints.releaseTypeColumn] = input.releaseType;
+  payload[hints.releaseTypeColumn] = validatedReleaseType;
   if (hints.releaseDateColumn) {
     payload[hints.releaseDateColumn] = input.releaseDate;
   }
@@ -528,7 +574,9 @@ function buildMusicReleasePayload(
     payload[hints.labelColumn] = input.label?.trim() || 'Independent';
   }
   if (hints.summaryColumn) {
-    payload[hints.summaryColumn] = input.summary.trim() || `${input.releaseType} by ${input.artistName.trim()}.`;
+    const displayLabel = dbReleaseTypeToDisplayLabel(validatedReleaseType);
+    payload[hints.summaryColumn] =
+      input.summary.trim() || `${displayLabel} by ${input.artistName.trim()}.`;
   }
   if (hints.verdictColumn) {
     payload[hints.verdictColumn] = input.reviewVerdict?.trim() || null;
@@ -802,7 +850,15 @@ export async function createReleaseInSupabase(
     return { ok: false, error: auth.error };
   }
 
-  const payload = buildMusicReleasePayload(input, hints);
+  const validatedReleaseType = normalizeDbReleaseType(input.releaseType);
+  if (!validatedReleaseType) {
+    return {
+      ok: false,
+      error: `Invalid release type "${String(input.releaseType ?? '')}". Allowed values are: ${ALLOWED_DB_RELEASE_TYPES.join(', ')}.`,
+    };
+  }
+
+  const payload = buildMusicReleasePayload(input, hints, validatedReleaseType);
   const { row, error, missingColumns } = await executeMusicWriteWithFallback(
     'insert',
     payload,
@@ -843,7 +899,15 @@ export async function updateReleaseInSupabase(
     return { ok: false, error: auth.error };
   }
 
-  const payload = buildMusicReleasePayload(input, hints);
+  const validatedReleaseType = normalizeDbReleaseType(input.releaseType);
+  if (!validatedReleaseType) {
+    return {
+      ok: false,
+      error: `Invalid release type "${String(input.releaseType ?? '')}". Allowed values are: ${ALLOWED_DB_RELEASE_TYPES.join(', ')}.`,
+    };
+  }
+
+  const payload = buildMusicReleasePayload(input, hints, validatedReleaseType);
   const { row, error, missingColumns } = await executeMusicWriteWithFallback(
     'update',
     payload,

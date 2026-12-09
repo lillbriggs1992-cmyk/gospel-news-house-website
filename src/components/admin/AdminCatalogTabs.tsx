@@ -7,8 +7,13 @@ import {
   formatAdPlacementLabel,
 } from '../../services/supabaseAdsService';
 import {
+  ALLOWED_DB_RELEASE_TYPES,
+  dbReleaseTypeToDisplayLabel,
+  DbReleaseType,
   extractValidStreamingPlatforms,
   isValidStreamingUrlInput,
+  normalizeDbReleaseType,
+  RELEASE_TYPE_OPTIONS,
 } from '../../services/supabaseMusicService';
 import { isValidArtistUrlInput } from '../../services/supabaseArtistsService';
 import {
@@ -479,7 +484,7 @@ export const AdminReleasesTab: React.FC = () => {
   const [newArtistLabel, setNewArtistLabel] = useState('');
   const [creatingArtist, setCreatingArtist] = useState(false);
 
-  const [releaseType, setReleaseType] = useState<ReleaseType>('Single');
+  const [releaseType, setReleaseType] = useState<DbReleaseType>('single');
   const [releaseDate, setReleaseDate] = useState(new Date().toISOString().slice(0, 10));
   const [genre, setGenre] = useState('Afro-Gospel');
   const [country, setCountry] = useState('Nigeria');
@@ -651,7 +656,7 @@ export const AdminReleasesTab: React.FC = () => {
     setSelectedArtistId(matchedArtist?.id || '');
     setArtistName(r.artistName);
     setArtistSlug(r.artistSlug || matchedArtist?.slug || slugify(r.artistName));
-    setReleaseType(r.releaseType);
+    setReleaseType(normalizeDbReleaseType(r.releaseType) ?? 'single');
     setReleaseDate(r.releaseDate);
     setGenre(r.genre);
     setCountry(r.country);
@@ -680,7 +685,7 @@ export const AdminReleasesTab: React.FC = () => {
     setSelectedArtistId('');
     setArtistName('');
     setArtistSlug('');
-    setReleaseType('Single');
+    setReleaseType('single');
     setReleaseDate(new Date().toISOString().slice(0, 10));
     setGenre('Afro-Gospel');
     setCountry('Nigeria');
@@ -762,6 +767,16 @@ export const AdminReleasesTab: React.FC = () => {
       }
     }
 
+    const validatedReleaseType = normalizeDbReleaseType(releaseType);
+    if (!validatedReleaseType) {
+      setFeedback({
+        type: 'error',
+        text: `Invalid release type. Select one of: ${ALLOWED_DB_RELEASE_TYPES.join(', ')}.`,
+      });
+      return;
+    }
+    const releaseTypeDisplay = dbReleaseTypeToDisplayLabel(validatedReleaseType);
+
     const cleanSlug = (slug.trim() ? slugify(slug) : slugify(title)) || slugify(title);
     const cleanedOther = otherPlatforms
       .filter((p) => p.url.trim())
@@ -779,14 +794,14 @@ export const AdminReleasesTab: React.FC = () => {
         artistId: matchedDbArtist?.id,
         artistName: artistName.trim(),
         artistSlug: artistSlug.trim() || matchedDbArtist?.slug || slugify(artistName.trim()),
-        releaseType,
+        releaseType: validatedReleaseType,
         releaseDate,
         coverImage: coverImage.trim(),
         bannerImage: bannerImage.trim() || undefined,
         genre: genre.trim() || 'Gospel',
         country: country.trim() || 'Nigeria',
         label: label.trim() || 'Independent',
-        summary: summary.trim() || `${releaseType} by ${artistName.trim()}.`,
+        summary: summary.trim() || `${releaseTypeDisplay} by ${artistName.trim()}.`,
         reviewVerdict: reviewVerdict.trim() || undefined,
         streamingLinks: {
           spotify: spotify.trim() || undefined,
@@ -830,14 +845,14 @@ export const AdminReleasesTab: React.FC = () => {
       artistId: matchedDbArtist?.id,
       artistName: artistName.trim(),
       artistSlug: artistSlug.trim() || slugify(artistName.trim()),
-      releaseType,
+      releaseType: releaseTypeDisplay,
       releaseDate,
       coverImage: coverImage.trim() || PRESET_COVERS[0],
       bannerImage: bannerImage.trim() || undefined,
       genre: genre.trim() || 'Gospel',
       country: country.trim() || 'Nigeria',
       label: label.trim() || 'Independent',
-      summary: summary.trim() || `${releaseType} by ${artistName.trim()}.`,
+      summary: summary.trim() || `${releaseTypeDisplay} by ${artistName.trim()}.`,
       reviewVerdict: reviewVerdict.trim() || undefined,
       streamingLinks: {
         spotify: spotify.trim() || undefined,
@@ -1164,15 +1179,16 @@ export const AdminReleasesTab: React.FC = () => {
                 </label>
                 <select
                   value={releaseType}
-                  onChange={(e) => setReleaseType(e.target.value as ReleaseType)}
+                  onChange={(e) =>
+                    setReleaseType(normalizeDbReleaseType(e.target.value) ?? 'single')
+                  }
                   className="w-full border border-[#E4E0D8] bg-white px-3 py-2 text-sm"
                 >
-                  <option value="Single">Single</option>
-                  <option value="Album">Album</option>
-                  <option value="EP">EP</option>
-                  <option value="Collaboration">Collaboration</option>
-                  <option value="Music Video">Music Video</option>
-                  <option value="Music Review">Music Review</option>
+                  {RELEASE_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>
